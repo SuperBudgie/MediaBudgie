@@ -1,1 +1,30 @@
 # MediaBudgie
+
+**Create once. Design with AI. Publish everywhere.**
+
+MediaBudgie is an AI-native, local-first, Git-native multimedia publishing workspace. Each workspace is both a content library and an independent website. Users and authorized AI agents collaborate on Markdown, media assets, reusable design templates, and channel plugins.
+
+This repository currently contains the v0.1 design baseline, not an implemented product.
+
+## Documentation
+
+| Document | Scope |
+|---|---|
+| [01 — Product requirements](docs/01-product-requirements.md) | Product scope, requirements and workflows |
+| [02 — Architecture](docs/02-architecture.md) | Module boundaries, data flows and candidate technologies |
+| [03 — Workspace](docs/03-workspace.md) | File conventions, multilingual names and Git |
+| [04 — Content](docs/04-content.md) | Content types, frontmatter and file operations |
+| [05 — Editor UX](docs/05-editor-ux.md) | File tree, editing, properties, previews and Recent |
+| [06 — Themes and templates](docs/06-theme-template.md) | CSS, slots, Markdown mapping and inheritance |
+| [07 — Website](docs/07-website.md) | Layout, collections, routes and public builds |
+| [08 — Storage](docs/08-storage.md) | Resource libraries, references and storage plugin SDK |
+| [09 — Channel plugins](docs/09-channel-plugin.md) | Rendering, publishing, native status and lifecycle |
+| [10 — Agent security](docs/10-agent-security.md) | Authorization, sandboxing, MCP and secrets |
+| [11 — Roadmap and testing](docs/11-roadmap-testing.md) | Development sequence and acceptance criteria |
+| [12 — Design decisions](docs/12-decisions.md) | Confirmed requirements, proposals and open questions |
+
+## Development language
+
+English is the official project language, including design documents, source identifiers, comments, commit messages, issues, pull requests, SDK documentation and default interface strings. This does not restrict user content: Unicode, internationalization and localized interfaces are core requirements.
+
+See [AGENTS.md](AGENTS.md) for repository-wide development guidance. Confirmed requirements take precedence over earlier proposals. All interfaces in the design documents are illustrative until implemented and validated.

@@ -1,0 +1,44 @@
+# 12 — Design decisions (v0.1)
+
+Latest explicit requirements take precedence over previous proposals.
+
+## Confirmed
+
+| ID | Decision |
+|---|---|
+| D01 | AI-native, local-first, Git-native; one workspace corresponds to one website |
+| D02 | Markdown content types article/note/post/video/page; real directories replace categories |
+| D03 | Title derives from filename using reversible selective Unicode encoding; no separate title field |
+| D04 | Maintain internal references on move/rename; no SEO redirect history |
+| D05 | Clean Notion/Wiki-style editor using site content template, without header/footer/sidebar |
+| D06 | Single preview dropdown; complete website and channel previews are read-only |
+| D07 | Editable properties, autosave, Recent for actual publications; homepage sorted by publication time |
+| D08 | Separate directories by media type, flat within each; only reference existing library assets |
+| D09 | Text and each media library choose independent remote storage plugins; local disk working copies |
+| D10 | Storage plugins provide synchronization and URL resolution; .env outside all resource libraries |
+| D11 | Channel plugins declare supported types, render, preview, publish, customize templates and own status |
+| D12 | Public content syncs to enabled compatible channels; pages only to website; no global publication state |
+| D13 | Per-document/per-channel templates default to workspace website styling |
+| D14 | Workspace header/footer/sidebar and directory collection templates |
+| D15 | Unified user/agent authorization with document-level none/read/write |
+| D16 | English is the official development and documentation language; multilingual user content is supported |
+
+## Recommended implementation (not yet validated)
+
+CSS + declarative slots; shared Markdown semantics via Milkdown/ProseMirror and Astro. Stable document UUID; assets identified by type directory and filename; standard relative links; no persistent global resource manifest. Library-level .storage.yaml and explicit sync scopes. Protected ACL and restricted API/MCP/sandbox. Actual publication events for Recent, logical published_at for homepage. Stable-version sync batching, recoverable file transactions and safe cleanup of obsolete remote assets.
+
+## Open questions
+
+| Topic | Validation |
+|---|---|
+| Codec boundaries and external import percent escapes | Cross-platform fixtures |
+| Slot schema and Markdown extensions | Editor/site prototype |
+| Folder configuration and published_at defaults | UX prototype |
+| Multi-library Git worktree and migration | Storage prototype |
+| Plugin state persistence across devices | SDK design |
+| Public auto-sync triggers, initial confirmation and draft policies | Channel prototype |
+| ACL inheritance, agent and plugin sandbox | Security tests |
+| Platform account capabilities and dependency licenses | Real integration review |
+| Desktop versus local web and model providers | Technology selection |
+
+Superseded: fixed content directories by media type, a single mixed flat asset directory, full-width punctuation substitution, SEO redirects, website chrome in editor, multiple permanent channel preview tabs and a global publication status enum.

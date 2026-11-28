@@ -1,0 +1,23 @@
+# MediaBudgie — Development guidance
+
+## Language
+
+Use English for all repository-facing engineering artifacts: design specifications, documentation, identifiers, code comments, error messages, commit messages, issue descriptions, pull requests and tests. Keep user-authored content in its original language. Multilingual fixtures are encouraged. Localizable UI messages should use translation keys rather than embedding language-specific assumptions.
+
+## Design baseline
+
+Read README.md and docs/12-decisions.md before changing architecture. Consult the relevant module document before implementation. Distinguish confirmed requirements from proposals and unverified assumptions. Update the corresponding design document and decision record when an approved design changes.
+
+## Engineering constraints
+
+- Local files are the source of truth; avoid redundant persistent metadata.
+- Preserve standard Markdown and YAML frontmatter; never silently discard unsupported content.
+- Natural directories define organization; titles derive from reversibly encoded filenames.
+- Preserve type-specific flat media libraries and their independent storage configurations.
+- Share content styles between the editor and website; channel previews are read-only.
+- Keep storage plugins and channel plugins separate; platform-native publication state belongs to the channel.
+- Enforce document and asset authorization at the service and process boundary, not just the UI.
+- Never put secrets, private content or private repository history into public build artifacts.
+- Add tests for multilingual paths, reference integrity, offline saves, permissions, rendering and plugin behavior. Do not claim tests passed unless executed.
+
+Do not introduce a new database, custom content syntax, platform-specific core logic, or broad architectural changes without documenting the rationale and obtaining approval.
