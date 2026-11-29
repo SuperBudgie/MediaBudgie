@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   bootstrap:
-    if: github.event.head_commit.message == 'feat: integrate scoped Mastra agent'
+    if: github.event.head_commit.message == 'Bootstrap Mastra dependencies'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
