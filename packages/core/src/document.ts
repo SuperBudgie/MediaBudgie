@@ -27,7 +27,7 @@ export const propertiesSchema = z.object({
 export type Properties = z.infer<typeof propertiesSchema>;
 
 export function parseMarkdown(source: string) {
-  const match = /^---\r?\n([\s\S]*?)^---[ \t]*\r?\n?/m.exec(source);
+  const match = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|(?![\s\S]))/m.exec(source);
   if (!match || match.index !== 0) throw new Error("Missing YAML frontmatter");
   const yaml = parseDocument(match[1]!, { uniqueKeys: true });
   if (yaml.errors.length) throw new Error("Invalid YAML frontmatter");
@@ -50,8 +50,14 @@ export function editMarkdown(source: string, body: string | undefined, patch: Re
     if (value === null) parsed.yaml.delete(key);
     else parsed.yaml.set(key, value);
   }
-  const data = propertiesSchema.parse(parsed.yaml.toJS({ maxAliasCount: 0 }));
-  void data;
-  const prefix = Object.keys(patch).length ? "---\n" + parsed.yaml.toString() + "---\n" : parsed.prefix;
-  return prefix + (body ?? parsed.body);
+  propertiesSchema.parse(parsed.yaml.toJS({ maxAliasCount: 0 }));
+  const prefix = Object.keys(patch).length
+    ? "---\n" + parsed.yaml.toString() + "---\n"
+    : parsed.prefix;
+  const nextBody = body ?? parsed.body;
+  // An EOF delimiter is valid only while no body follows it.
+  const separator = nextBody && !prefix.endsWith("\n")
+    ? (prefix.includes("\r\n") ? "\r\n" : "\n")
+    : "";
+  return prefix + separator + nextBody;
 }

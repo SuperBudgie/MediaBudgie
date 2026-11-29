@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { Workspace } from "./workspace.js";
 import { encodeName, decodeName, documentFilename, titleFromFilename } from "./filename.js";
-import { atomicWrite, assertAvailable, readText, revisionOf, safePath, withWriteLock } from "./filesystem.js";
+import { atomicWrite, assertAvailable, readText, relativeParts, revisionOf, safePath, withWriteLock } from "./filesystem.js";
 import { contentTypeSchema, editMarkdown, newMarkdown, parseMarkdown, type ContentType, type Properties } from "./document.js";
 import { assertNoNewLocalReferences, validateReferences } from "./references.js";
 
@@ -17,11 +17,26 @@ export interface Document {
 }
 export type TreeEntry = { kind: "folder"; path: string; title: string } | { kind: "document"; path: string; title: string; id: string; type: ContentType; visibility: "private" | "public" };
 
+/**
+ * Validates a content path before any filesystem mutation.
+ *
+ * Hidden metadata directories are not part of the navigable content tree.
+ */
+function assertContentPath(relative: string): void {
+  const parts = relativeParts(relative);
+  if (parts[0] !== "content" || parts.some(part => part.startsWith("."))) {
+    throw new Error("Invalid content path");
+  }
+}
+
 export class ContentService {
   constructor(public readonly workspace: Workspace) {}
 
   private async readPath(relative: string): Promise<Document> {
-    if (!relative.startsWith("content/") || !relative.endsWith(".md") || relative.split("/").some(p => p.startsWith("."))) throw new Error("Invalid document path");
+    assertContentPath(relative);
+    if (!relative.startsWith("content/") || !relative.endsWith(".md")) {
+      throw new Error("Invalid document path");
+    }
     const source = await readText(this.workspace.root, relative);
     const parsed = parseMarkdown(source);
     return { id: parsed.properties.id, path: relative, title: titleFromFilename(path.posix.basename(relative)),
@@ -61,6 +76,7 @@ export class ContentService {
   async createFolder(parent: string, title: string): Promise<string> {
     return withWriteLock(this.workspace.root, async () => {
       const directory = parent ? "content/" + parent : "content";
+      assertContentPath(directory);
       const name = encodeName(title);
       const parentPath = await safePath(this.workspace.root, directory);
       await assertAvailable(parentPath, name);
@@ -74,6 +90,7 @@ export class ContentService {
   async create(input: { title: string; type: ContentType; folder?: string; body?: string; agent?: boolean }): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
       const directory = input.folder ? "content/" + input.folder : "content";
+      assertContentPath(directory);
       const name = documentFilename(input.title);
       const parent = await safePath(this.workspace.root, directory);
       await assertAvailable(parent, name);

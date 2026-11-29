@@ -76,3 +76,41 @@ test("symlink escape is rejected", { skip: process.platform === "win32" }, async
   await fs.symlink(os.tmpdir(), path.join(f.root, "content", "escape"));
   await assert.rejects(f.service.create({ title: "Escape", folder: "escape", type: "article" }));
 });
+
+test("EOF frontmatter delimiter remains valid when a body is added", async t => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const doc = await f.service.create({ title: "EOF delimiter", type: "article" });
+  const filename = path.join(f.root, doc.path);
+  const source = (await fs.readFile(filename, "utf8")).trimEnd();
+  await fs.writeFile(filename, source);
+  const current = await f.service.read(doc.id);
+  const updated = await f.service.update(doc.id, {
+    revision: current.revision,
+    body: "New body"
+  });
+  assert.equal(updated.body, "New body");
+  assert.equal(await fs.readFile(filename, "utf8"), source + "\nNew body");
+  assert.throws(() => parseMarkdown(source + "New body"), /frontmatter/);
+  const crlf = source.replaceAll("\n", "\r\n");
+  assert.equal(editMarkdown(crlf, "New body"), crlf + "\r\nNew body");
+  assert.equal(editMarkdown(source, ""), source);
+});
+
+test("hidden content folders are rejected before creating files or folders", async t => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const hidden = path.join(f.root, "content", ".drafts");
+  await fs.mkdir(hidden);
+  await assert.rejects(
+    f.service.create({ title: "Draft", type: "article", folder: ".drafts" }),
+    /Invalid content path/
+  );
+  await assert.rejects(f.service.createFolder(".drafts", "Nested"), /Invalid content path/);
+  assert.deepEqual(await fs.readdir(hidden), []);
+  assert.deepEqual(await f.service.tree(), []);
+  const visible = await f.service.createFolder("", ".drafts");
+  assert.equal(visible, "content/%2Edrafts");
+  const doc = await f.service.create({ title: "Draft", type: "article", folder: "%2Edrafts" });
+  assert.equal(doc.path, "content/%2Edrafts/Draft.md");
+});
