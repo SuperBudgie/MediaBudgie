@@ -289,7 +289,7 @@ export class TransactionManager {
           await rollbackJournal(root, journal);
         } catch (rollbackError) {
           throw new AggregateError([error, rollbackError], "Transaction failed; recovery required", {
-            cause: error,
+            cause: rollbackError,
           });
         }
         throw error;
