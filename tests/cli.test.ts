@@ -26,10 +26,13 @@ await test("CLI help, validation and JSON command flow", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-cli-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   assert.match(cli("--help").stdout, /content/);
+  assert.match(cli("transaction", "--help").stdout, /recover/);
   assert.match(cli("content", "create", "--help").stdout, /--title/);
   assert.notEqual(cli("content", "create", "--type", "bogus").status, 0);
   assert.notEqual(cli("tree", "--unknown").status, 0);
   json("init", root, "--name", "CLI");
+  assert.deepEqual(json("--workspace", root, "transaction", "status"), { pending: false, locked: false });
+  assert.equal(json("--workspace", root, "transaction", "recover"), null);
   json("--workspace", root, "folder", "create", "--title", "Knowledge");
   const doc = json<Document>(
     "--workspace",
