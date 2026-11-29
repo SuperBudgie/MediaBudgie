@@ -64,3 +64,5 @@ A directory is a website collection. Optional .folder.yaml defines collection te
 6. Do not create SEO redirects or retain obsolete site routes.
 
 Use Markdown link syntax for relative references. The URL-encoded link representation and literal frontmatter file paths have different escaping rules; see [storage](08-storage.md).
+
+The implemented read-only reference planner is described in [18 — Reference Manager](18-reference-manager.md). Actual moves and recoverable commits are not yet implemented.

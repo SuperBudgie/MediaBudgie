@@ -43,6 +43,12 @@ export interface Document {
   /** Source hash used for optimistic concurrency. */
   revision: string;
 }
+/** A strictly validated document and its original Markdown source. */
+export interface DocumentSource {
+  document: Document;
+  source: string;
+}
+
 /**
  * Folder or document entry derived from the content tree.
  */
@@ -194,6 +200,30 @@ export class ContentService {
       });
     }
     return result;
+  }
+
+  /**
+   * Reads every navigable document and original source in one strict traversal.
+   *
+   * @remarks Trusted operator use only; this is not a grant-filtered API.
+   * @returns Documents and source bytes decoded as UTF-8, in traversal order.
+   * @throws Error on invalid content, duplicate identities or unsafe entries.
+   */
+  async *readSources(): AsyncGenerator<DocumentSource> {
+    const ids = new Set<string>();
+    for await (const entry of this.walk()) {
+      if (entry.kind !== "document") {
+        continue;
+      }
+      const source = await readText(this.workspace.root, entry.path);
+      const parsed = parseMarkdown(source);
+      const document = this.toDocument(entry.path, source, parsed.properties, parsed.body);
+      if (ids.has(document.id)) {
+        throw new Error("Duplicate document ID");
+      }
+      ids.add(document.id);
+      yield { document, source };
+    }
   }
 
   /**
