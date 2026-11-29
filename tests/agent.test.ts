@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { Agent } from "@mastra/core/agent";
 import assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import os from "node:os";
@@ -201,4 +202,40 @@ await test("scoped discovery still fails closed on unsafe filesystem entries", a
   await fs.link(path.join(root, unrelated.path), path.join(root, "copy.md"));
   const access = new AgentContentAccess(workspace, { read: [allowed.id], write: [] });
   await assert.rejects(createAgentSnapshot(access), /Unsupported filesystem entry/);
+});
+
+await test("agent runtime defaults to a snapshot and requires explicit live editing", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-mode-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "Mode");
+  const content = new ContentService(workspace);
+  const doc = await content.create({ title: "Granted", type: "article" });
+  const options = {
+    model: "openai/gpt-4.1-mini",
+    prompt: "Read",
+    grants: { read: [], write: [doc.id] },
+  };
+  const scan = t.mock.method(ContentService.prototype, "readScoped");
+  const generate = t.mock.method(Agent.prototype, "generate", () => {
+    throw new Error("Stop before model execution");
+  });
+
+  for (const flags of [
+    { liveFilesystem: undefined },
+    { liveFilesystem: false },
+    { liveFilesystem: true },
+    { liveFilesystem: true, nativeEdit: true },
+  ]) {
+    scan.mock.resetCalls();
+    await assert.rejects(
+      runAgent(workspace, { ...options, ...flags }),
+      /Stop before model execution/,
+    );
+    assert.equal(scan.mock.callCount(), flags.liveFilesystem ? 0 : 1);
+  }
+  assert.equal(generate.mock.callCount(), 4);
+  for (const flags of [{ nativeEdit: true }, { nativeEdit: true, liveFilesystem: false }]) {
+    await assert.rejects(runAgent(workspace, { ...options, ...flags }), /Native editing requires/);
+  }
+  assert.equal(generate.mock.callCount(), 4);
 });

@@ -72,6 +72,8 @@ export interface CreateDocumentInput {
 export interface UpdateDocumentInput {
   /** Revision returned by the previous read. */
   revision: string;
+  /** Optional canonical path bound to a path-based edit. */
+  expectedPath?: string;
   body?: string;
   /** Top-level property changes; null removes an optional property. */
   properties?: Record<string, unknown>;
@@ -331,7 +333,10 @@ export class ContentService {
   async update(id: string, input: UpdateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
       const doc = input.agent ? (await this.readScoped(new Set([id])))[0]! : await this.read(id);
-      if (doc.revision !== input.revision) {
+      if (
+        doc.revision !== input.revision ||
+        (input.expectedPath !== undefined && doc.path !== input.expectedPath)
+      ) {
         throw new Error("Revision conflict");
       }
       const patch = { ...input.properties };

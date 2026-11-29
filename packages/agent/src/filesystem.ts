@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { FileNotFoundError } from "@mastra/core/workspace";
 import type {
+  FileContent,
   FileEntry,
   FileStat,
   ListOptions,
@@ -10,18 +11,36 @@ import type {
   WalkEntry,
   WalkOptions,
   WorkspaceFilesystem,
+  WriteOptions,
 } from "@mastra/core/workspace";
-import { newMarkdown, type AgentContentAccess } from "../../core/src/index.js";
+import {
+  newMarkdown,
+  parseMarkdownEnvelope,
+  type AgentContentAccess,
+} from "../../core/src/index.js";
 
 interface VirtualEntry {
   type: "file" | "directory";
   content?: Buffer;
   createdAt: Date;
+  identity?: ReadRevision;
+}
+
+interface ReadRevision {
+  id: string;
+  revision: string;
+}
+
+interface EditScope {
+  path: string;
+  identity: ReadRevision;
+  attempted: boolean;
 }
 
 interface OperationView {
   active: boolean;
   entries?: Promise<Map<string, VirtualEntry>>;
+  edit?: EditScope;
 }
 
 const unavailable = () => new FileNotFoundError("Workspace path unavailable");
@@ -65,7 +84,7 @@ function descendants(entries: Map<string, VirtualEntry>, key: string): WalkEntry
 }
 
 /**
- * Read-only live virtual filesystem for the Mastra Workspace interface.
+ * Live virtual filesystem with optional controlled body edits for the Mastra Workspace interface.
  *
  * @remarks Each tool invocation resolves granted identities once through Core.
  * Direct filesystem calls outside a tool invocation resolve independently. No disk
@@ -76,16 +95,23 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
   readonly id = randomUUID();
   readonly name = "MediaBudgie authorized content";
   readonly provider = "mediabudgie";
-  readonly readOnly = true;
+  readonly readOnly: boolean;
   status: WorkspaceFilesystem["status"] = "running";
   private readonly operation = new AsyncLocalStorage<OperationView>();
+  private readonly reads = new Map<string, ReadRevision>();
 
   /**
    * Creates an isolated filesystem view for one operator-authorized session.
    *
    * @param access - Scoped content access service.
+   * @param nativeEdit - Permit writes only inside a validated native edit invocation.
    */
-  constructor(private readonly access: AgentContentAccess) {}
+  constructor(
+    private readonly access: AgentContentAccess,
+    nativeEdit = false,
+  ) {
+    this.readOnly = !nativeEdit;
+  }
 
   /**
    * Runs one native tool against an isolated, lazily loaded authorized view.
@@ -97,7 +123,10 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
    * @returns Native tool result.
    */
   async withView<T>(execute: () => Promise<T>): Promise<T> {
-    const view: OperationView = { active: true };
+    return this.runView({ active: true }, execute);
+  }
+
+  private async runView<T>(view: OperationView, execute: () => Promise<T>): Promise<T> {
     return this.operation.run(view, async () => {
       try {
         return await execute();
@@ -105,6 +134,57 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
         view.active = false;
         delete view.entries;
       }
+    });
+  }
+
+  /**
+   * Runs a native read and records its authorized identity and revision.
+   *
+   * @remarks Only a successful text read establishes an edit precondition.
+   * @typeParam T - Native tool result type.
+   * @param input - Virtual document path.
+   * @param execute - Native read invocation.
+   * @returns Native read result.
+   */
+  async withRead<T>(input: string, execute: () => Promise<T>): Promise<T> {
+    return this.withView(async () => {
+      const result = await execute();
+      if (!this.readOnly && typeof result === "string") {
+        const key = virtualPath(input);
+        const entry = requireEntry(await this.entries(), key);
+        if (entry.identity && this.access.canWrite(entry.identity.id)) {
+          this.reads.set(key, entry.identity);
+        }
+      }
+      return result;
+    });
+  }
+
+  /**
+   * Runs a native edit against the exact identity and revision last read.
+   *
+   * @typeParam T - Native tool result type.
+   * @param input - Virtual path previously read by the native read tool.
+   * @param execute - Native edit invocation.
+   * @returns Native edit result.
+   * @throws Error if the path, grant or revision is no longer valid.
+   */
+  async withEdit<T>(input: string, execute: () => Promise<T>): Promise<T> {
+    if (this.readOnly) {
+      throw readOnly();
+    }
+    const key = virtualPath(input);
+    const identity = this.reads.get(key);
+    if (!identity || !this.access.canWrite(identity.id)) {
+      throw new Error("Read the write-granted document before editing");
+    }
+    const edit: EditScope = { path: key, identity, attempted: false };
+    return this.runView({ active: true, edit }, async () => {
+      const entry = requireEntry(await this.entries(), key);
+      if (entry.identity?.id !== identity.id || entry.identity.revision !== identity.revision) {
+        throw new Error("Revision conflict; read the document again");
+      }
+      return execute();
     });
   }
 
@@ -129,6 +209,7 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
           type: "file",
           content: Buffer.from(newMarkdown(doc.properties, doc.body), "utf8"),
           createdAt: new Date(doc.properties.created_at),
+          identity: { id: doc.id, revision: doc.revision },
         });
         let parent = path.posix.dirname(key);
         while (parent !== ".") {
@@ -151,7 +232,9 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
    * @returns Instructions for authorized read-only access.
    */
   getInstructions(): string {
-    return "Read-only live view of granted Markdown under /content. Paths are virtual, not host paths. Use MediaBudgie domain tools for creation and revision-checked edits.";
+    return this.readOnly
+      ? "Read-only live view of granted Markdown under /content. Use domain tools for mutations."
+      : "Live view of granted Markdown under /content. Read a write-granted document before each native edit. Only its body may change; use domain tools for creation.";
   }
 
   /**
@@ -262,9 +345,49 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
     });
   }
 
-  /** Rejects every native write; use revision-checked domain tools instead. */
-  async writeFile(): Promise<void> {
-    throw readOnly();
+  /**
+   * Commits the body replacement generated by one authorized native edit.
+   *
+   * @remarks The virtual frontmatter prefix must be unchanged byte-for-byte.
+   * Core preserves the actual on-disk prefix and checks the original revision
+   * and path under its write lock. Direct writes and creation are denied.
+   * @param input - Virtual target path.
+   * @param content - Complete replacement produced by Mastra.
+   * @param options - Native overwrite options; synthetic mtime is not accepted.
+   * @throws Error on authorization, metadata, reference or revision failure.
+   */
+  async writeFile(input: string, content: FileContent, options?: WriteOptions): Promise<void> {
+    const view = this.operation.getStore();
+    const edit = view?.edit;
+    if (this.readOnly || !view?.active || !edit || edit.attempted) {
+      throw readOnly();
+    }
+    if (
+      virtualPath(input) !== edit.path ||
+      typeof content !== "string" ||
+      options?.overwrite === false ||
+      options?.recursive ||
+      options?.expectedMtime
+    ) {
+      throw new Error("Unsupported native edit");
+    }
+    edit.attempted = true;
+    const entry = requireEntry(await this.entries(), edit.path);
+    const original = parseMarkdownEnvelope(entry.content!.toString("utf8"));
+    const candidate = parseMarkdownEnvelope(content);
+    if (original.prefix !== candidate.prefix) {
+      throw new Error("Native edits cannot change frontmatter");
+    }
+    if (this.reads.get(edit.path) === edit.identity) {
+      this.reads.delete(edit.path);
+    }
+    try {
+      await this.access.update(edit.identity.id, edit.identity.revision, candidate.body, edit.path);
+    } catch {
+      throw new Error(
+        "Edit denied, invalid content, or revision conflict; read the document again",
+      );
+    }
   }
 
   /** Rejects native append operations. */

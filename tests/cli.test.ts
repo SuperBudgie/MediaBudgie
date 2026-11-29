@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { createProgram } from "../packages/cli/src/program.js";
 import type { Document } from "../packages/core/src/index.js";
 
 const entry = fileURLToPath(new URL("../packages/cli/src/main.js", import.meta.url));
@@ -109,5 +110,32 @@ await test("compiled MCP server works over stdio and respects repeated grants", 
     assert.ok(!result.includes(hidden.id));
   } finally {
     await client.close();
+  }
+});
+
+await test("agent CLI flags preserve snapshot default and explicit mode selection", async () => {
+  const cases: { flags: string[]; live: boolean; edit: boolean }[] = [
+    { flags: [], live: false, edit: false },
+    { flags: ["--live-filesystem"], live: true, edit: false },
+    { flags: ["--no-live-filesystem"], live: false, edit: false },
+    { flags: ["--live-filesystem", "--native-edit"], live: true, edit: true },
+    { flags: ["--native-edit"], live: false, edit: true },
+  ];
+  for (const { flags, live, edit } of cases) {
+    const program = createProgram();
+    const run = program.commands
+      .find((command) => command.name() === "agent")!
+      .commands.find((command) => command.name() === "run")!;
+    let invoked = false;
+    run.action(() => {
+      invoked = true;
+      const options = run.opts<{ liveFilesystem: boolean; nativeEdit?: boolean }>();
+      assert.equal(options.liveFilesystem, live);
+      assert.equal(options.nativeEdit ?? false, edit);
+    });
+    await program.parseAsync(["agent", "run", "task", "--model", "openai/gpt-4.1-mini", ...flags], {
+      from: "user",
+    });
+    assert.ok(invoked);
   }
 });

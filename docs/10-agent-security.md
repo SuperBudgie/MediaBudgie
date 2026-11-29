@@ -42,8 +42,10 @@ An ungranted agent cannot read restricted titles, files, assets, history, indexe
 
 ## Embedded Mastra agent
 
-Mastra is the selected embedded framework. See [Agent implementation](15-mastra-agent.md) for the first read-only filesystem snapshot, shared scoped domain access and limitations. Do not expose the authoritative workspace via unrestricted native tools or shell.
+Mastra is the selected embedded framework. See [Agent implementation](15-mastra-agent.md) for filesystem mode selection, shared scoped domain access and limitations. Do not expose the authoritative workspace via unrestricted native tools or shell.
 
 Scoped content access resolves granted identities in one scan, rejects missing/invalid/duplicate granted identities, and excludes unrelated malformed documents, including invalid UTF-8. Literal UUIDs are checked in the YAML syntax tree before metadata conversion; aliases remain prohibited in full validation. Trusted global validation remains strict. See the scoped discovery policy in [Agent integration](15-mastra-agent.md).
 
-The experimental live filesystem provider exposes only virtual paths built from authorized document identities. Native mutation methods reject unconditionally; no shell or host-path resolver is configured. See [live filesystem](16-live-filesystem.md).
+The default filtered snapshot and the opt-in live filesystem provider expose only granted documents and their ancestor paths. The live provider has no host-path resolver. Native mutations are denied in snapshot mode and in read-only live mode. The sole exception is the explicitly enabled native edit operation described below. See [live filesystem](16-live-filesystem.md).
+
+Native editing requires both `--live-filesystem` and `--native-edit` and is limited to existing write-granted document bodies. The flags do not expand the grants. It requires a preceding native read and revalidates UUID, path, revision and unchanged virtual frontmatter before committing through Core. See [17 — Native editing](17-native-edit.md). No raw write, patch, shell or generic destructive tool is exposed.

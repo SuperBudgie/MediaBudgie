@@ -57,6 +57,16 @@ export class AgentContentAccess {
   }
 
   /**
+   * Checks the session's explicit body-write grant for a document.
+   *
+   * @param id - Document UUID.
+   * @returns Whether the session may edit the document body.
+   */
+  canWrite(id: string): boolean {
+    return this.writable.has(id);
+  }
+
+  /**
    * Lists only explicitly readable documents.
    *
    * @returns Granted document entries.
@@ -102,14 +112,20 @@ export class AgentContentAccess {
    * @param id - Document UUID.
    * @param revision - Expected current revision.
    * @param body - Replacement Markdown.
+   * @param expectedPath - Optional canonical path from a prior path-based read.
    * @returns Updated document.
    * @throws Error on denied access, invalid references or revision conflict.
    */
-  async update(id: string, revision: string, body: string): Promise<Document> {
+  async update(
+    id: string,
+    revision: string,
+    body: string,
+    expectedPath?: string,
+  ): Promise<Document> {
     if (!this.writable.has(id)) {
       throw new Error("Document unavailable");
     }
-    return this.content.update(id, { revision, body, agent: true });
+    return this.content.update(id, { revision, body, expectedPath, agent: true });
   }
 
   /**
