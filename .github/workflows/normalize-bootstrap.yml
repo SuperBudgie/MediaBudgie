@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   normalize:
-    if: github.event.head_commit.message == 'refactor: adopt Commander and strengthen quality checks'
+    if: github.event.head_commit.message == 'Normalize CLI bootstrap'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
