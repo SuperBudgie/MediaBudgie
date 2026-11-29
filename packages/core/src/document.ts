@@ -155,8 +155,9 @@ export function editMarkdown(
     }
   }
   propertiesSchema.parse(parsed.yaml.toJS({ maxAliasCount: 0 }));
+  const bom = parsed.prefix.startsWith("\uFEFF") ? "\uFEFF" : "";
   const prefix = Object.keys(patch).length
-    ? (parsed.prefix.startsWith("\uFEFF") ? "\uFEFF" : "") + "---\n" + parsed.yaml.toString() + "---\n"
+    ? bom + "---\n" + parsed.yaml.toString() + "---\n"
     : parsed.prefix;
   const nextBody = body ?? parsed.body;
   // An EOF delimiter is valid only while no body follows it.
