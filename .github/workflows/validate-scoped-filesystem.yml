@@ -1,0 +1,22 @@
+name: Validate scoped filesystem formatting
+on:
+  push:
+    branches: [feat/mastra-workspace-filesystem]
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event.head_commit.message == 'test: validate scoped filesystem changes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run format
+      - name: Export normalized source
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; for (const path of ["packages/agent/src/filesystem-tools.ts","packages/agent/src/filesystem.ts","tests/live-filesystem.test.ts"]) console.log("NORMALIZED:" + JSON.stringify({path, content: fs.readFileSync(path, "utf8")}))'
+      - run: npm run check
