@@ -25,7 +25,7 @@ This repository currently contains the v0.1 design baseline, not an implemented 
 
 ## Headless CLI and MCP (in development)
 
-Node.js 22+ is required.
+Node.js 22.13+ is required.
 
 ```bash
 npm ci

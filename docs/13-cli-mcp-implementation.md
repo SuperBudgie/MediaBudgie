@@ -1,6 +1,6 @@
 # 13 — Headless CLI and MCP milestone
 
-This implementation is the first slice of the approved architecture. It uses a Node.js 22+ TypeScript workspace with npm workspaces (rather than requiring pnpm at this stage), a shared Core and the official MCP SDK over stdio. Commander.js owns nested CLI commands, help and option parsing; Core and MCP do not depend on it. No UI, external publishing, remote storage, database or model API key is needed.
+This implementation is the first slice of the approved architecture. It uses a Node.js 22.13+ TypeScript workspace with npm workspaces (rather than requiring pnpm at this stage), a shared Core and the official MCP SDK over stdio. Commander.js owns nested CLI commands, help and option parsing; Core and MCP do not depend on it. No UI, external publishing, remote storage, database or model API key is needed.
 
 ## Build and run
 
