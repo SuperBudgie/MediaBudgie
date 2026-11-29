@@ -3,11 +3,36 @@ import * as fs from "node:fs/promises";
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
-import { safePath } from "./filesystem.js";
-import type { Properties } from "./document.js";
+import { safePath, relativeParts } from "./filesystem.js";
+import { checkComponentLength, decodeName, portableKey, titleFromFilename } from "./filename.js";
+import { parse as parseTokens, postprocess, preprocess } from "micromark";
+import { gfm } from "micromark-extension-gfm";
+import { editMarkdown, parseMarkdown, type Properties } from "./document.js";
 import { libraryTypes, type LibraryType } from "./workspace.js";
 
-type Node = { type: string; url?: string; children?: Node[]; identifier?: string; value?: string };
+interface Node {
+  type: string;
+  url?: string;
+  children?: Node[];
+  identifier?: string;
+  position?: { start: { offset?: number }; end: { offset?: number } };
+}
+type MediaField = "cover" | "video" | "subtitles";
+interface LocatedReference {
+  ref: Reference;
+  node?: Node;
+  field?: MediaField;
+}
+interface Destination {
+  start: number;
+  end: number;
+  definition: boolean;
+}
+interface TextEdit {
+  start: number;
+  end: number;
+  value: string;
+}
 /**
  * Reference discovered in Markdown or a known media property.
  */
@@ -22,8 +47,12 @@ export type Reference = { url: string; media: boolean; literal?: boolean; librar
  * @throws Error if unsupported raw HTML is present.
  */
 export function collectReferences(body: string, properties?: Properties): Reference[] {
+  return locateReferences(body, properties).map(({ ref }) => ref);
+}
+
+function locateReferences(body: string, properties?: Properties): LocatedReference[] {
   const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Node;
-  const result: Reference[] = [];
+  const result: LocatedReference[] = [];
   const imageDefinitions = new Set<string>();
   const definitions: Node[] = [];
   function walk(node: Node) {
@@ -38,9 +67,12 @@ export function collectReferences(body: string, properties?: Properties): Refere
     }
     if ((node.type === "link" || node.type === "image") && typeof node.url === "string") {
       result.push({
-        url: node.url,
-        media: node.type === "image",
-        library: node.type === "image" ? "images" : undefined,
+        node,
+        ref: {
+          url: node.url,
+          media: node.type === "image",
+          library: node.type === "image" ? "images" : undefined,
+        },
       });
     }
     node.children?.forEach(walk);
@@ -49,7 +81,7 @@ export function collectReferences(body: string, properties?: Properties): Refere
   for (const node of definitions) {
     if (node.url) {
       const media = imageDefinitions.has(node.identifier ?? "");
-      result.push({ url: node.url, media, library: media ? "images" : undefined });
+      result.push({ node, ref: { url: node.url, media, library: media ? "images" : undefined } });
     }
   }
   for (const [key, library] of [
@@ -59,7 +91,7 @@ export function collectReferences(body: string, properties?: Properties): Refere
   ] as const) {
     const url = properties?.[key];
     if (url) {
-      result.push({ url, media: true, literal: true, library });
+      result.push({ field: key, ref: { url, media: true, literal: true, library } });
     }
   }
   return result;
@@ -169,4 +201,246 @@ export function assertNoNewLocalReferences(
   if (local(newBody).some((target) => !previous.has(target))) {
     throw new Error("New local references are not granted");
   }
+}
+
+/**
+ * Validates a canonical document or flat resource path for reference planning.
+ *
+ * @param target - Workspace-relative physical path, not a Markdown URI.
+ * @throws Error if the path is outside the supported canonical namespace.
+ */
+export function assertReferenceTarget(target: string): void {
+  const parts = relativeParts(target);
+  for (const part of parts) {
+    checkComponentLength(part);
+  }
+  if (parts.some((part) => part.startsWith("."))) {
+    throw new Error("Hidden reference target");
+  }
+  if (parts[0] === "content" && parts.length >= 2) {
+    for (const part of parts.slice(1, -1)) {
+      decodeName(part);
+    }
+    titleFromFilename(parts[parts.length - 1]!);
+    return;
+  }
+  if (
+    parts[0] === "assets" &&
+    parts.length === 3 &&
+    libraryTypes.includes(parts[1] as LibraryType)
+  ) {
+    const filename = parts[2]!;
+    const extension = path.posix.extname(filename);
+    if (extension) {
+      decodeName(filename.slice(0, -extension.length));
+      return;
+    }
+  }
+  throw new Error("Unsupported reference target");
+}
+
+/** A proposed relocation of an existing physical file. */
+export interface ReferenceMove {
+  from: string;
+  to: string;
+}
+
+/** Result of rewriting one document against a simultaneous relocation map. */
+export interface ReferenceRewrite {
+  /** Destination document path, including unchanged paths. */
+  path: string;
+  /** Complete proposed Markdown source. */
+  source: string;
+  /** Number of rewritten Markdown destinations and known media fields. */
+  rewritten: number;
+}
+
+function uriPath(relative: string): string {
+  return relative
+    .split("/")
+    .map((part) =>
+      encodeURIComponent(part).replace(
+        /[!'()*]/g,
+        (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase(),
+      ),
+    )
+    .join("/");
+}
+
+function markdownDestination(value: string): string {
+  // Entity escapes preserve the semantic URL without introducing Markdown
+  // syntax, whitespace, a GFM table delimiter or an accidental character entity.
+  return value.replace(/[\\()<>&|\s]/gu, (char) => "&#" + char.codePointAt(0)! + ";");
+}
+
+function destinationTokens(body: string): Destination[] {
+  const events = postprocess(
+    parseTokens({ extensions: [gfm()] })
+      .document()
+      .write(preprocess()(body, undefined, true)),
+  );
+  const destinations: Destination[] = [];
+  for (const [event, token] of events) {
+    if (
+      event === "enter" &&
+      (token.type === "resourceDestinationString" || token.type === "definitionDestinationString")
+    ) {
+      const start = token.start.offset;
+      const end = token.end.offset;
+      if (start === undefined || end === undefined || end <= start) {
+        throw new Error("Missing Markdown destination offsets");
+      }
+      destinations.push({ start, end, definition: token.type === "definitionDestinationString" });
+    }
+  }
+  return destinations.sort((a, b) => a.start - b.start);
+}
+
+function destinationFor(node: Node, destinations: Destination[]): Destination {
+  const start = node.position?.start.offset;
+  const end = node.position?.end.offset;
+  if (start === undefined || end === undefined) {
+    throw new Error("Missing Markdown reference offsets");
+  }
+  // The destination of an enclosing link follows any nested image destination.
+  let low = 0;
+  let high = destinations.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (destinations[mid]!.start < end) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  const match = destinations[low - 1];
+  if (
+    !match ||
+    match.start < start ||
+    match.end > end ||
+    match.definition !== (node.type === "definition")
+  ) {
+    throw new Error("Cannot safely locate Markdown destination");
+  }
+  return match;
+}
+
+function relativeReference(documentPath: string, target: string, ref: Reference): string {
+  const relative = path.posix.relative(path.posix.dirname(documentPath), target);
+  if (ref.literal) {
+    return relative;
+  }
+  const suffixStart = ref.url.search(/[?#]/);
+  return uriPath(relative) + (suffixStart === -1 ? "" : ref.url.slice(suffixStart));
+}
+
+/**
+ * Calculates reference edits for a document and a simultaneous file relocation.
+ *
+ * @remarks This is a pure transformation, not a filesystem transaction.
+ * Mapping keys and values are physical workspace-relative paths. The caller
+ * must preflight collisions, permissions and revisions before applying changes.
+ * Unchanged Markdown destinations, labels, titles, code and external links
+ * remain untouched; known media fields are updated using the YAML AST.
+ * @param documentPath - Current canonical source path.
+ * @param source - Complete Markdown source.
+ * @param moves - Exact source-to-destination relocation map.
+ * @returns Proposed path, source and count of rewritten references.
+ * @throws Error for unsupported or ambiguous references or unsafe rewrites.
+ */
+export function rewriteDocumentReferences(
+  documentPath: string,
+  source: string,
+  moves: ReadonlyMap<string, string>,
+): ReferenceRewrite {
+  assertReferenceTarget(documentPath);
+  const nextPath = moves.get(documentPath) ?? documentPath;
+  assertReferenceTarget(nextPath);
+  if (!documentPath.startsWith("content/") || !nextPath.startsWith("content/")) {
+    throw new Error("Expected document paths");
+  }
+  const parsed = parseMarkdown(source);
+  const bom = parsed.body.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const body = parsed.body.slice(bom.length);
+  const located = locateReferences(body, parsed.properties);
+  const portableSources = new Set(Array.from(moves.keys(), portableKey));
+  const edits: TextEdit[] = [];
+  const patch: Record<string, unknown> = {};
+  const expected: Reference[] = [];
+  let destinations: Destination[] | undefined;
+  let rewritten = 0;
+  for (const { ref, node, field } of located) {
+    const target = resolveReference(documentPath, ref);
+    if (!target) {
+      expected.push(ref);
+      continue;
+    }
+    const relocated = moves.get(target);
+    if (relocated === undefined && portableSources.has(portableKey(target))) {
+      throw new Error("Ambiguous noncanonical reference to relocated target");
+    }
+    const nextTarget = relocated ?? target;
+    let unchanged = false;
+    try {
+      unchanged = resolveReference(nextPath, ref) === nextTarget;
+    } catch {
+      // The old relative URL can escape the library at its new depth.
+    }
+    if (unchanged) {
+      expected.push(ref);
+      continue;
+    }
+    const url = relativeReference(nextPath, nextTarget, ref);
+    const replacement = { ...ref, url };
+    if (resolveReference(nextPath, replacement) !== nextTarget) {
+      throw new Error("Relocated reference is invalid");
+    }
+    expected.push(replacement);
+    if (field) {
+      patch[field] = url;
+    } else if (node) {
+      const destination = destinationFor(node, (destinations ??= destinationTokens(body)));
+      edits.push({
+        start: destination.start,
+        end: destination.end,
+        value: markdownDestination(url),
+      });
+    } else {
+      throw new Error("Reference has no editable location");
+    }
+    rewritten++;
+  }
+
+  if (rewritten === 0) {
+    return { path: nextPath, source, rewritten };
+  }
+  let updatedBody = body;
+  let previousStart = body.length;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    if (edit.end > previousStart) {
+      throw new Error("Overlapping Markdown reference edits");
+    }
+    updatedBody = updatedBody.slice(0, edit.start) + edit.value + updatedBody.slice(edit.end);
+    previousStart = edit.start;
+  }
+  const updated = editMarkdown(source, bom + updatedBody, patch);
+  const checked = parseMarkdown(updated);
+  const actual = collectReferences(checked.body, checked.properties);
+  // A failed source-range assumption or changed Markdown parse must never
+  // silently produce a different set of references.
+  if (
+    actual.length !== expected.length ||
+    actual.some((ref, i) => {
+      const want = expected[i]!;
+      return (
+        ref.url !== want.url ||
+        ref.media !== want.media ||
+        ref.literal !== want.literal ||
+        ref.library !== want.library
+      );
+    })
+  ) {
+    throw new Error("Reference rewrite did not round-trip");
+  }
+  return { path: nextPath, source: updated, rewritten };
 }

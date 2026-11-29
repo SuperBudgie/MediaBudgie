@@ -4,7 +4,7 @@
 
 MediaBudgie is an AI-native, local-first, Git-native multimedia publishing workspace. Each workspace is both a content library and an independent website. Users and authorized AI agents collaborate on Markdown, media assets, reusable design templates, and channel plugins.
 
-This repository currently contains the v0.1 design baseline, not an implemented product.
+This repository contains the v0.1 design baseline and an evolving headless CLI, Core and Agent implementation; the full publishing product is not yet implemented.
 
 ## Documentation
 
@@ -43,6 +43,10 @@ See [coding standards](docs/14-coding-standards.md) for formatting, linting and 
 ## Embedded Agent
 
 See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent, native read-only workspace tools and model setup.
+
+## Reference management
+
+See [Reference Manager](docs/18-reference-manager.md) for trusted backlinks and read-only relocation plans.
 
 ## Development language
 

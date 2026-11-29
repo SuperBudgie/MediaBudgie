@@ -6,7 +6,7 @@ import { portableKey } from "./filename.js";
 /**
  * Calculates a content revision for optimistic concurrency.
  *
- * @param text - UTF-8 text to hash.
+ * @param text - Losslessly decoded UTF-8 text, including any leading BOM.
  * @returns SHA-256 hexadecimal digest.
  */
 export const revisionOf = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -102,7 +102,7 @@ export class InvalidUtf8Error extends Error {
  *
  * @param root - Trusted workspace root.
  * @param relative - Relative file path.
- * @returns Decoded text.
+ * @returns Losslessly decoded text, including any leading UTF-8 BOM.
  * @throws InvalidUtf8Error if decoding fails.
  * @throws Error if path validation or I/O fails.
  */
@@ -114,7 +114,7 @@ export async function readText(root: string, relative: string): Promise<string> 
   }
   const bytes = await fs.readFile(file);
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch (error) {
     throw new InvalidUtf8Error(error);
   }
