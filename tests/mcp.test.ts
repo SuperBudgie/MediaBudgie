@@ -8,7 +8,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Workspace, ContentService } from "../packages/core/src/index.js";
 import { createMcpServer } from "../packages/cli/src/mcp.js";
 
-test("MCP default deny and explicit read/write grants", async t => {
+await test("MCP default deny and explicit read/write grants", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-mcp-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const workspace = await Workspace.create(root, "MCP test");

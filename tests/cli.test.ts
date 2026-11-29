@@ -21,7 +21,7 @@ function json<T>(...args: string[]): T {
   return JSON.parse(result.stdout) as T;
 }
 
-test("CLI help, validation and JSON command flow", async t => {
+await test("CLI help, validation and JSON command flow", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-cli-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   assert.match(cli("--help").stdout, /content/);
@@ -37,7 +37,7 @@ test("CLI help, validation and JSON command flow", async t => {
   assert.equal(json<{valid:boolean}>("--workspace", root, "validate").valid, true);
 });
 
-test("compiled MCP server works over stdio and respects repeated grants", async t => {
+await test("compiled MCP server works over stdio and respects repeated grants", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-stdio-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   json("init", root);

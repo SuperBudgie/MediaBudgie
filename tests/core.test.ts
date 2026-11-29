@@ -11,7 +11,7 @@ async function fixture() {
   return { root, workspace, service: new ContentService(workspace), cleanup: () => fs.rm(root, { recursive: true, force: true }) };
 }
 
-test("reversible multilingual filename codec", () => {
+await test("reversible multilingual filename codec", () => {
   for (const title of ['What is "AI"?', "企业估值？", "AIとは何ですか？", "기업가치 평가란?", "Évaluation", "ما هو الذكاء الاصطناعي؟", "🚀 growth 20%", "literal %3F", "a/b", "CON", "NUL.txt", ".hidden", "trailing. "]) {
     assert.equal(decodeName(encodeName(title)), title.normalize("NFC"));
   }
@@ -21,7 +21,7 @@ test("reversible multilingual filename codec", () => {
   assert.throws(() => documentFilename("a".repeat(253)));
 });
 
-test("workspace initializes separate flat libraries and mixed content", async t => {
+await test("workspace initializes separate flat libraries and mixed content", async t => {
   const f = await fixture(); t.after(f.cleanup);
   assert.equal((await f.workspace.libraries()).length, 6);
   await f.service.createFolder("", "Knowledge");
@@ -35,7 +35,7 @@ test("workspace initializes separate flat libraries and mixed content", async t 
   await assert.rejects(f.service.create({ title: "Escape", folder: "../policies", type: "article" }));
 });
 
-test("updates preserve identity, unknown metadata and optimistic revision", async t => {
+await test("updates preserve identity, unknown metadata and optimistic revision", async t => {
   const f = await fixture(); t.after(f.cleanup);
   const doc = await f.service.create({ title: "Guide", type: "article", body: "Initial" });
   const updated = await f.service.update(doc.id, { revision: doc.revision, properties: { custom: { value: 1 } }, body: "Changed" });
@@ -48,14 +48,14 @@ test("updates preserve identity, unknown metadata and optimistic revision", asyn
   assert.equal(published.properties.visibility, "public");
 });
 
-test("body-only editing preserves original YAML comments and formatting", () => {
+await test("body-only editing preserves original YAML comments and formatting", () => {
   const raw = "---\nid: 019b8c21-7b42-7000-8000-000000000001\n# keep this comment\ntype: article\nvisibility: private\ncreated_at: '2026-11-29T09:00:00Z'\ncustom: yes\n---\nOld";
   const next = editMarkdown(raw, "New");
   assert.equal(parseMarkdown(next).prefix, parseMarkdown(raw).prefix);
   assert.equal(parseMarkdown(next).body, "New");
 });
 
-test("asset import and safe relative references", async t => {
+await test("asset import and safe relative references", async t => {
   const f = await fixture(); t.after(f.cleanup);
   const source = path.join(f.root, "cover.svg");
   await fs.writeFile(source, '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -71,13 +71,13 @@ test("asset import and safe relative references", async t => {
   assert.throws(() => resolveReference("content/Guide.md", {url:"../assets/images/a%2Fb.png",media:true,library:"images"}));
 });
 
-test("symlink escape is rejected", { skip: process.platform === "win32" }, async t => {
+await test("symlink escape is rejected", { skip: process.platform === "win32" }, async t => {
   const f = await fixture(); t.after(f.cleanup);
   await fs.symlink(os.tmpdir(), path.join(f.root, "content", "escape"));
   await assert.rejects(f.service.create({ title: "Escape", folder: "escape", type: "article" }));
 });
 
-test("EOF frontmatter delimiter remains valid when a body is added", async t => {
+await test("EOF frontmatter delimiter remains valid when a body is added", async t => {
   const f = await fixture();
   t.after(f.cleanup);
   const doc = await f.service.create({ title: "EOF delimiter", type: "article" });
@@ -97,7 +97,7 @@ test("EOF frontmatter delimiter remains valid when a body is added", async t => 
   assert.equal(editMarkdown(source, ""), source);
 });
 
-test("hidden content folders are rejected before creating files or folders", async t => {
+await test("hidden content folders are rejected before creating files or folders", async t => {
   const f = await fixture();
   t.after(f.cleanup);
   const hidden = path.join(f.root, "content", ".drafts");
@@ -115,7 +115,7 @@ test("hidden content folders are rejected before creating files or folders", asy
   assert.equal(doc.path, "content/%2Edrafts/Draft.md");
 });
 
-test("noncanonical parent directories cannot receive new content", async t => {
+await test("noncanonical parent directories cannot receive new content", async t => {
   const f = await fixture();
   t.after(f.cleanup);
   const folder = path.join(f.root, "content", "literal%3f");
@@ -125,12 +125,12 @@ test("noncanonical parent directories cannot receive new content", async t => {
   assert.deepEqual(await fs.readdir(folder), []);
 });
 
-test("references cannot target unsupported asset libraries or non-document content", () => {
+await test("references cannot target unsupported asset libraries or non-document content", () => {
   assert.throws(() => resolveReference("content/Guide.md", { url: "../assets/unknown/file.txt", media: false }));
   assert.throws(() => resolveReference("content/Guide.md", { url: "secret.txt", media: false }));
 });
 
-test("asset import does not overwrite a conflicting filename or leave a staging file", async t => {
+await test("asset import does not overwrite a conflicting filename or leave a staging file", async t => {
   const f = await fixture();
   t.after(f.cleanup);
   const source = path.join(f.root, "cover.svg");
