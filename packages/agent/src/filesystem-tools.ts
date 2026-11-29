@@ -1,12 +1,10 @@
-import type { ToolAction } from "@mastra/core/tools";
-import {
-  createWorkspaceTools,
-  WORKSPACE_TOOLS,
-  type Workspace,
-} from "@mastra/core/workspace";
+import type { ToolAction, ToolExecuteCallContext, ToolExecutionContext } from "@mastra/core/tools";
+import { createWorkspaceTools, WORKSPACE_TOOLS, type Workspace } from "@mastra/core/workspace";
 import type { MediaBudgieFilesystem } from "./filesystem.js";
 
-type NativeTool = ToolAction<unknown, unknown>;
+type NativeTool = Omit<ToolAction<unknown, unknown>, "execute"> & {
+  execute(input: unknown, context: ToolExecuteCallContext<ToolExecutionContext>): Promise<unknown>;
+};
 
 /**
  * Binds the supported native Mastra read tools to a fresh view per invocation.

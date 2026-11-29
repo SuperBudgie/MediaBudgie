@@ -168,7 +168,9 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
     if (!entry.content) {
       throw unavailable();
     }
-    return options?.encoding ? entry.content.toString(options.encoding) : Buffer.from(entry.content);
+    return options?.encoding
+      ? entry.content.toString(options.encoding)
+      : Buffer.from(entry.content);
   }
 
   /**

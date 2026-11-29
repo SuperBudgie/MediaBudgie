@@ -36,18 +36,23 @@ await test("live Mastra tools discover authorized updates and creations", async 
   t.after(() => mastra.destroy());
   const context = { workspace: mastra, requestContext: new RequestContext() };
   const tools = await createLiveFilesystemTools(mastra, filesystem);
-  const grep = tools[WORKSPACE_TOOLS.FILESYSTEM.GREP] as {
-    execute(
-      input: { pattern: string; path: string },
-      executionContext: typeof context,
-    ): Promise<unknown>;
-  };
+  const grep = tools[WORKSPACE_TOOLS.FILESYSTEM.GREP];
   assert.ok(grep);
-  assert.match(String(await tools[WORKSPACE_TOOLS.FILESYSTEM.READ_FILE]!.execute!({ path: allowed.path }, context)), /needle old/);
-  const listed = String(await tools[WORKSPACE_TOOLS.FILESYSTEM.LIST_FILES]!.execute!({ path: ".", maxDepth: 4 }, context));
+  assert.match(
+    String(
+      await tools[WORKSPACE_TOOLS.FILESYSTEM.READ_FILE]!.execute({ path: allowed.path }, context),
+    ),
+    /needle old/,
+  );
+  const listed = String(
+    await tools[WORKSPACE_TOOLS.FILESYSTEM.LIST_FILES]!.execute(
+      { path: ".", maxDepth: 4 },
+      context,
+    ),
+  );
   assert.match(listed, /Allowed.md/);
   assert.doesNotMatch(listed, /Hidden|Private/);
-  const search = String(await grep.execute!({ pattern: "needle", path: "." }, context));
+  const search = String(await grep.execute({ pattern: "needle", path: "." }, context));
   assert.match(search, /needle old/);
   assert.doesNotMatch(search, /needle secret|Hidden/);
   await access.update(allowed.id, allowed.revision, "needle updated");
@@ -57,7 +62,7 @@ await test("live Mastra tools discover authorized updates and creations", async 
   assert.equal(await filesystem.exists(hidden.path), false);
   assert.equal(await filesystem.exists("content/Private"), false);
   assert.match(
-    String(await grep.execute!({ pattern: "needle", path: "." }, context)),
+    String(await grep.execute({ pattern: "needle", path: "." }, context)),
     /needle new/,
   );
   assert.equal(
@@ -110,19 +115,25 @@ await test("native grep uses exactly one scoped scan and refreshes between calls
   const content = new ContentService(workspace);
   const documents = [];
   for (let i = 0; i < 12; i++) {
-    documents.push(await content.create({
-      title: "Granted " + i, type: "article", body: "needle old",
-    }));
+    documents.push(
+      await content.create({
+        title: "Granted " + i,
+        type: "article",
+        body: "needle old",
+      }),
+    );
   }
   await content.create({ title: "Hidden", type: "article", body: "needle secret" });
   const access = new AgentContentAccess(workspace, {
-    read: [], write: documents.map((doc) => doc.id), createFolder: "",
+    read: [],
+    write: documents.map((doc) => doc.id),
+    createFolder: "",
   });
   const filesystem = new MediaBudgieFilesystem(access);
   const mastra = new MastraWorkspace({ filesystem });
   t.after(() => mastra.destroy());
   const tools = await createLiveFilesystemTools(mastra, filesystem);
-  const grep = tools[WORKSPACE_TOOLS.FILESYSTEM.GREP]!.execute!;
+  const grep = tools[WORKSPACE_TOOLS.FILESYSTEM.GREP]!.execute;
   const context = { requestContext: new RequestContext(), workspace: mastra };
   const scan = t.mock.method(ContentService.prototype, "readScoped");
   const first = String(await grep({ pattern: "needle", path: "." }, context));
