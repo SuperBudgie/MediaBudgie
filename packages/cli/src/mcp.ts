@@ -1,8 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { AgentContentAccess, contentTypes, type AgentGrants, type Workspace } from "../../core/src/index.js";
-
+import {
+  AgentContentAccess,
+  contentTypes,
+  type AgentGrants,
+  type Workspace,
+} from "../../core/src/index.js";
 
 /**
  * Creates an MCP server with scoped content tools.
@@ -40,8 +44,7 @@ export function createMcpServer(workspace: Workspace, grants: AgentGrants): McpS
     "read_content",
     "Read a granted Markdown document and its revision.",
     { id: z.string().uuid() },
-    async ({ id }) =>
-      guarded(() => access.read(id)),
+    async ({ id }) => guarded(() => access.read(id)),
   );
   server.tool(
     "update_content",
@@ -51,8 +54,7 @@ export function createMcpServer(workspace: Workspace, grants: AgentGrants): McpS
       revision: z.string().regex(/^[a-f0-9]{64}$/),
       body: z.string(),
     },
-    async ({ id, revision, body }) =>
-      guarded(() => access.update(id, revision, body)),
+    async ({ id, revision, body }) => guarded(() => access.update(id, revision, body)),
   );
   if (access.canCreate()) {
     server.tool(
@@ -63,8 +65,7 @@ export function createMcpServer(workspace: Workspace, grants: AgentGrants): McpS
         type: z.enum(contentTypes),
         body: z.string().optional(),
       },
-      async ({ title, type, body }) =>
-        guarded(() => access.create({ title, type, body })),
+      async ({ title, type, body }) => guarded(() => access.create({ title, type, body })),
     );
   }
   return server;

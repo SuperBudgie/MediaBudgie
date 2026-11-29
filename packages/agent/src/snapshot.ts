@@ -28,7 +28,10 @@ export async function createAgentSnapshot(access: AgentContentAccess): Promise<A
       const target = path.join(root, ...doc.path.split("/"));
       await fs.mkdir(path.dirname(target), { recursive: true });
       // Reconstruct validated Markdown, not symlinks or unrestricted file copies.
-      await fs.writeFile(target, newMarkdown(doc.properties, doc.body), { flag: "wx", mode: 0o600 });
+      await fs.writeFile(target, newMarkdown(doc.properties, doc.body), {
+        flag: "wx",
+        mode: 0o600,
+      });
     }
     const filesystem = new LocalFilesystem({ basePath: root, readOnly: true, contained: true });
     const workspace = new MastraWorkspace({ filesystem });

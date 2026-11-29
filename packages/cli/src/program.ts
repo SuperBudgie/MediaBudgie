@@ -216,23 +216,30 @@ function registerAgentCommand(program: Command): void {
     .command("agent")
     .description("Run a scoped AI content task")
     .command("run <prompt>")
-    .description("Execute one Mastra agent task; authorized content may be sent to the model provider")
+    .description(
+      "Execute one Mastra agent task; authorized content may be sent to the model provider",
+    )
     .requiredOption("--model <provider/model>", "Explicit model router identifier")
     .option("--read <uuid>", "Grant document read access; repeatable", appendGrant)
     .option("--write <uuid>", "Grant document body-write access; repeatable", appendGrant)
-    .option("--create-folder <path>", "Grant private creation in one encoded content folder; empty for root")
+    .option(
+      "--create-folder <path>",
+      "Grant private creation in one encoded content folder; empty for root",
+    )
     .action(async (prompt: string, options: AgentOptions) => {
       const workspace = await openWorkspace(program);
       const { runAgent } = await import("../../agent/src/runtime.js");
-      printJson(await runAgent(workspace, {
-        model: options.model,
-        prompt,
-        grants: {
-          read: options.read ?? [],
-          write: options.write ?? [],
-          createFolder: options.createFolder,
-        },
-      }));
+      printJson(
+        await runAgent(workspace, {
+          model: options.model,
+          prompt,
+          grants: {
+            read: options.read ?? [],
+            write: options.write ?? [],
+            createFolder: options.createFolder,
+          },
+        }),
+      );
     });
 }
 
