@@ -1,5 +1,6 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { FileNotFoundError } from "@mastra/core/workspace";
 import type {
   FileEntry,
   FileStat,
@@ -17,7 +18,7 @@ interface VirtualEntry {
   createdAt: Date;
 }
 
-const unavailable = () => new Error("Workspace path unavailable");
+const unavailable = () => new FileNotFoundError("Workspace path unavailable");
 const readOnly = () => new Error("Workspace filesystem is read-only");
 
 /** Normalizes virtual POSIX paths without interpreting URI escapes. */
@@ -122,7 +123,8 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
    * @throws Error if the path is unavailable or is a directory.
    */
   async readFile(input: string, options?: ReadOptions): Promise<string | Buffer> {
-    const entry = requireEntry(await this.entries(), virtualPath(input));
+    const key = virtualPath(input);
+    const entry = requireEntry(await this.entries(), key);
     if (!entry.content) {
       throw unavailable();
     }
@@ -175,7 +177,8 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
    * @returns Authorized directory entries.
    */
   async readdir(input: string, options?: ListOptions): Promise<FileEntry[]> {
-    const entries = descendants(await this.entries(), virtualPath(input));
+    const key = virtualPath(input);
+    const entries = descendants(await this.entries(), key);
     const maxDepth = options?.recursive ? (options.maxDepth ?? Infinity) : 1;
     const extensions = options?.extension
       ? [options.extension].flat()
@@ -198,7 +201,8 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
    * @returns Entries with POSIX paths relative to the requested directory.
    */
   async walk(input: string, options?: WalkOptions): Promise<WalkEntry[]> {
-    const entries = descendants(await this.entries(), virtualPath(input));
+    const key = virtualPath(input);
+    const entries = descendants(await this.entries(), key);
     return entries.filter((entry) => {
       const parts = entry.path.split("/");
       const directories = entry.type === "directory" ? parts : parts.slice(0, -1);
