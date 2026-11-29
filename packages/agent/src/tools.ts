@@ -27,14 +27,14 @@ export function createContentTools(access: AgentContentAccess) {
   const list = createTool({
     id: "list_content",
     description:
-      "List granted documents with UUIDs and paths. Use native workspace tools for snapshot research.",
+      "List granted documents with UUIDs and paths. Use native workspace tools for research.",
     inputSchema: z.object({}),
     execute: () => guarded(() => access.list()),
   });
   const read = createTool({
     id: "read_content",
     description:
-      "Read a granted document and current revision. Use before updating; the native filesystem is a point-in-time snapshot.",
+      "Read a granted document and current revision. Use before updating to obtain the authoritative revision.",
     inputSchema: z.object({ id: z.string().uuid() }),
     execute: ({ id }) => guarded(() => access.read(id)),
   });
