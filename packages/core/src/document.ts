@@ -1,4 +1,4 @@
-import { parseDocument, stringify } from "yaml";
+import { isMap, isScalar, parseDocument, stringify } from "yaml";
 import { z } from "zod";
 
 const documentIdSchema = z.string().uuid();
@@ -57,12 +57,11 @@ export const propertiesSchema = z
 export type Properties = z.infer<typeof propertiesSchema>;
 
 /**
- * Parses the YAML envelope without validating the document schema.
+ * Parses the YAML envelope without converting it to JavaScript.
  *
- * @remarks Scoped identity discovery can detect a duplicate UUID even when
- * another property fails the full schema.
+ * @remarks Identity discovery must precede alias expansion and schema validation.
  * @param source - Complete file contents.
- * @returns Raw metadata, mutable YAML, exact prefix and body.
+ * @returns Parsed YAML, exact prefix and body.
  * @throws Error if the frontmatter is missing or syntactically invalid.
  */
 export function parseMarkdownEnvelope(source: string) {
@@ -74,21 +73,25 @@ export function parseMarkdownEnvelope(source: string) {
   if (yaml.errors.length) {
     throw new Error("Invalid YAML frontmatter");
   }
-  const metadata: unknown = yaml.toJS({ maxAliasCount: 0 });
-  return { metadata, yaml, prefix: match[0], body: source.slice(match[0].length) };
+  return { yaml, prefix: match[0], body: source.slice(match[0].length) };
 }
 
 /**
- * Extracts a valid UUID from parsed frontmatter without validating other fields.
+ * Extracts the literal top-level UUID directly from the YAML syntax tree.
  *
- * @param metadata - Raw YAML metadata.
- * @returns UUID or undefined when the document has no recognizable identity.
+ * @remarks Does not resolve aliases or convert unrelated metadata.
+ * @param yaml - Parsed YAML document with no syntax errors.
+ * @returns UUID or undefined if there is no valid literal identity.
  */
-export function documentIdentity(metadata: unknown): string | undefined {
-  if (metadata === null || typeof metadata !== "object" || !Object.hasOwn(metadata, "id")) {
+export function documentIdentity(yaml: ReturnType<typeof parseDocument>): string | undefined {
+  if (!isMap(yaml.contents)) {
     return undefined;
   }
-  const result = documentIdSchema.safeParse((metadata as { id?: unknown }).id);
+  const node = yaml.get("id", true);
+  if (!isScalar(node)) {
+    return undefined;
+  }
+  const result = documentIdSchema.safeParse(node.value);
   return result.success ? result.data : undefined;
 }
 
@@ -100,8 +103,9 @@ export function documentIdentity(metadata: unknown): string | undefined {
  * @throws Error if the frontmatter is missing or invalid.
  */
 export function parseMarkdown(source: string) {
-  const { metadata, ...envelope } = parseMarkdownEnvelope(source);
-  return { ...envelope, properties: propertiesSchema.parse(metadata) };
+  const envelope = parseMarkdownEnvelope(source);
+  const properties = propertiesSchema.parse(envelope.yaml.toJS({ maxAliasCount: 0 }));
+  return { ...envelope, properties };
 }
 
 /**

@@ -89,13 +89,22 @@ export async function assertAvailable(directory: string, name: string): Promise<
   }
 }
 
+/** Indicates malformed UTF-8, separately from path validation and I/O failures. */
+export class InvalidUtf8Error extends Error {
+  constructor(cause: unknown) {
+    super("Invalid UTF-8 file contents", { cause });
+    this.name = "InvalidUtf8Error";
+  }
+}
+
 /**
  * Reads a regular UTF-8 workspace file.
  *
  * @param root - Trusted workspace root.
  * @param relative - Relative file path.
  * @returns Decoded text.
- * @throws Error if the path or UTF-8 contents are invalid.
+ * @throws InvalidUtf8Error if decoding fails.
+ * @throws Error if path validation or I/O fails.
  */
 export async function readText(root: string, relative: string): Promise<string> {
   const file = await safePath(root, relative);
@@ -103,7 +112,12 @@ export async function readText(root: string, relative: string): Promise<string> 
   if (!stat.isFile()) {
     throw new Error("Expected file");
   }
-  return new TextDecoder("utf-8", { fatal: true }).decode(await fs.readFile(file));
+  const bytes = await fs.readFile(file);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (error) {
+    throw new InvalidUtf8Error(error);
+  }
 }
 
 // Serialize cooperating writers with a workspace lock. A stale lock is never

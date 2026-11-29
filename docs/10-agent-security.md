@@ -44,4 +44,4 @@ An ungranted agent cannot read restricted titles, files, assets, history, indexe
 
 Mastra is the selected embedded framework. See [Agent implementation](15-mastra-agent.md) for the first read-only filesystem snapshot, shared scoped domain access and limitations. Do not expose the authoritative workspace via unrestricted native tools or shell.
 
-Scoped content access resolves granted identities in one scan, rejects missing/invalid/duplicate granted identities, and excludes unrelated malformed documents. Trusted global validation remains strict. See the scoped discovery policy in [Agent integration](15-mastra-agent.md).
+Scoped content access resolves granted identities in one scan, rejects missing/invalid/duplicate granted identities, and excludes unrelated malformed documents, including invalid UTF-8. Literal UUIDs are checked in the YAML syntax tree before metadata conversion; aliases remain prohibited in full validation. Trusted global validation remains strict. See the scoped discovery policy in [Agent integration](15-mastra-agent.md).

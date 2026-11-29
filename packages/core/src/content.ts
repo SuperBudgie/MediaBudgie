@@ -6,6 +6,7 @@ import { encodeName, decodeName, documentFilename, titleFromFilename } from "./f
 import {
   atomicWrite,
   assertAvailable,
+  InvalidUtf8Error,
   readText,
   relativeParts,
   revisionOf,
@@ -196,11 +197,10 @@ export class ContentService {
   /**
    * Resolves explicitly granted identities in one filesystem traversal.
    *
-   * @remarks Every navigable Markdown file is read at most once. Invalid YAML
-   * envelopes or missing identities are excluded; valid UUIDs are checked for
-   * duplication before full schema validation of granted documents. Unrelated
-   * schema errors do not block scoped access. Structural and I/O errors remain
-   * fatal. No persistent index or cached authorization is used.
+   * @remarks Each navigable Markdown file is read at most once. Undecodable
+   * text, invalid YAML and missing identities are excluded. Literal UUIDs are
+   * checked for duplication before YAML conversion or schema validation of any
+   * granted document. Structural and I/O errors remain fatal. No index is used.
    * @param ids - Exact document UUIDs granted by the operator.
    * @returns Validated documents in traversal order.
    * @throws Error if any requested identity is missing, invalid or ambiguous.
@@ -209,36 +209,47 @@ export class ContentService {
     if (ids.size === 0) {
       return [];
     }
-    const found = new Set<string>();
-    const documents: Document[] = [];
+    const candidates = new Map<
+      string,
+      { path: string; source: string; envelope: ReturnType<typeof parseMarkdownEnvelope> }
+    >();
     for await (const entry of this.walk()) {
       if (entry.kind !== "document") {
         continue;
       }
-      const source = await readText(this.workspace.root, entry.path);
+      let source: string;
+      try {
+        source = await readText(this.workspace.root, entry.path);
+      } catch (error) {
+        if (error instanceof InvalidUtf8Error) {
+          continue;
+        }
+        throw error;
+      }
       let envelope: ReturnType<typeof parseMarkdownEnvelope>;
       try {
         envelope = parseMarkdownEnvelope(source);
       } catch {
-        // Without a valid YAML envelope there is no trustworthy identity.
-        // A requested document that cannot be resolved will fail closed below.
+        // A syntactically invalid envelope cannot establish a trusted identity.
         continue;
       }
-      const id = documentIdentity(envelope.metadata);
+      const id = documentIdentity(envelope.yaml);
       if (id === undefined || !ids.has(id)) {
         continue;
       }
-      if (found.has(id)) {
+      if (candidates.has(id)) {
         throw new Error("Duplicate granted document ID");
       }
-      found.add(id);
-      const properties = propertiesSchema.parse(envelope.metadata);
-      documents.push(this.toDocument(entry.path, source, properties, envelope.body));
+      candidates.set(id, { path: entry.path, source, envelope });
     }
-    if (found.size !== ids.size) {
+    if (candidates.size !== ids.size) {
       throw new Error("Granted document unavailable");
     }
-    return documents;
+    // Only convert metadata after establishing uniqueness for every grant.
+    return Array.from(candidates.values(), ({ path, source, envelope }) => {
+      const properties = propertiesSchema.parse(envelope.yaml.toJS({ maxAliasCount: 0 }));
+      return this.toDocument(path, source, properties, envelope.body);
+    });
   }
 
   /**

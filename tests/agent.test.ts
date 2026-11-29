@@ -129,3 +129,70 @@ await test("scoped identity checks reject duplicates even with invalid metadata"
   await fs.writeFile(path.join(root, doc.path), source.replace("type: article", "type: invalid"));
   await assert.rejects(createAgentSnapshot(access));
 });
+
+await test("YAML aliases cannot hide a duplicate granted identity", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-alias-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "Test");
+  const content = new ContentService(workspace);
+  const doc = await content.create({ title: "Allowed", type: "article" });
+  const original = path.join(root, doc.path);
+  const source = await fs.readFile(original, "utf8");
+  const invalid = source.replace("type: article", "type: article\nanchor: &value text\nother: *value");
+  const duplicate = path.join(root, "content", "ZZ Duplicate.md");
+  const access = new AgentContentAccess(workspace, { read: [], write: [doc.id] });
+
+  await fs.writeFile(duplicate, invalid);
+  await assert.rejects(createAgentSnapshot(access), /Duplicate granted document ID/);
+  await assert.rejects(access.read(doc.id), /Duplicate granted document ID/);
+  await assert.rejects(access.update(doc.id, doc.revision, "denied"), /Duplicate granted document ID/);
+  assert.equal(await fs.readFile(original, "utf8"), source);
+
+  // The result must be independent of which duplicate sorts first.
+  await fs.writeFile(original, invalid);
+  await fs.writeFile(duplicate, source);
+  await assert.rejects(createAgentSnapshot(access), /Duplicate granted document ID/);
+  await fs.unlink(duplicate);
+
+  // Full validation continues to reject aliases in the sole granted document.
+  await assert.rejects(access.read(doc.id), /alias/i);
+  await assert.rejects(content.validate(), /alias/i);
+});
+
+await test("invalid UTF-8 is excluded only from scoped discovery", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-utf8-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "Test");
+  const content = new ContentService(workspace);
+  const allowed = await content.create({ title: "Allowed", type: "article", body: "old" });
+  const unrelated = await content.create({ title: "Unrelated", type: "article" });
+  const invalidPath = path.join(root, unrelated.path);
+  await fs.appendFile(invalidPath, Buffer.from([0xff, 0xfe]));
+  const access = new AgentContentAccess(workspace, { read: [], write: [allowed.id] });
+
+  const snapshot = await createAgentSnapshot(access);
+  try {
+    assert.equal((await access.list()).length, 1);
+    assert.equal((await access.read(allowed.id)).body, "old");
+    assert.equal((await access.update(allowed.id, allowed.revision, "new")).body, "new");
+    await assert.rejects(snapshot.filesystem.readFile(unrelated.path));
+  } finally {
+    await snapshot.dispose();
+  }
+  await assert.rejects(content.tree(), /Invalid UTF-8/);
+  await assert.rejects(content.validate(), /Invalid UTF-8/);
+  const invalidGrant = new AgentContentAccess(workspace, { read: [unrelated.id], write: [] });
+  await assert.rejects(createAgentSnapshot(invalidGrant), /Granted document unavailable/);
+});
+
+await test("scoped discovery still fails closed on unsafe filesystem entries", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-unsafe-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "Test");
+  const content = new ContentService(workspace);
+  const allowed = await content.create({ title: "Allowed", type: "article" });
+  const unrelated = await content.create({ title: "Unrelated", type: "article" });
+  await fs.link(path.join(root, unrelated.path), path.join(root, "copy.md"));
+  const access = new AgentContentAccess(workspace, { read: [allowed.id], write: [] });
+  await assert.rejects(createAgentSnapshot(access), /Unsupported filesystem entry/);
+});
