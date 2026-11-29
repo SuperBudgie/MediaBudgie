@@ -1,6 +1,8 @@
 import { parseDocument, stringify } from "yaml";
 import { z } from "zod";
 
+const documentIdSchema = z.string().uuid();
+
 /**
  * Supported document types.
  */
@@ -19,7 +21,7 @@ export type ContentType = z.infer<typeof contentTypeSchema>;
  */
 export const propertiesSchema = z
   .object({
-    id: z.string().uuid(),
+    id: documentIdSchema,
     type: contentTypeSchema,
     visibility: z.enum(["private", "public"]),
     created_at: z.string().datetime({ offset: true }),
@@ -86,7 +88,7 @@ export function documentIdentity(metadata: unknown): string | undefined {
   if (metadata === null || typeof metadata !== "object" || !Object.hasOwn(metadata, "id")) {
     return undefined;
   }
-  const result = z.string().uuid().safeParse((metadata as { id?: unknown }).id);
+  const result = documentIdSchema.safeParse((metadata as { id?: unknown }).id);
   return result.success ? result.data : undefined;
 }
 
