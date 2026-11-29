@@ -1,0 +1,41 @@
+{
+  "name": "mediabudgie",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "cli": "node dist/packages/cli/src/main.js",
+    "check:docs": "node scripts/check-tsdoc.mjs",
+    "format": "prettier --write packages tests scripts eslint.config.mjs",
+    "lint": "eslint packages tests --max-warnings 0",
+    "format:check": "prettier --check packages tests scripts eslint.config.mjs",
+    "check": "npm run format:check && npm run lint && npm run check:docs && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "@microsoft/tsdoc": "^0.15.1",
+    "prettier": "^3.6.2",
+    "eslint": "^10.0.0",
+    "@eslint/js": "^10.0.0",
+    "typescript-eslint": "^8.48.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.5",
+    "yaml": "^2.8.1",
+    "zod": "^3.25.76",
+    "unified": "^11.0.5",
+    "remark-parse": "^11.0.0",
+    "remark-gfm": "^4.0.1",
+    "commander": "^13.1.0",
+    "@mastra/core": "1.86.0"
+  }
+}
