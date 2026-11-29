@@ -40,9 +40,7 @@ async function readBody(options: BodyOptions): Promise<string | undefined> {
   if (options.body !== undefined && options.bodyFile !== undefined) {
     throw new Error("Choose --body or --body-file");
   }
-  return options.bodyFile === undefined
-    ? options.body
-    : fs.readFile(options.bodyFile, "utf8");
+  return options.bodyFile === undefined ? options.body : fs.readFile(options.bodyFile, "utf8");
 }
 
 function parseProperties(source: string | undefined): Record<string, unknown> | undefined {
@@ -72,7 +70,8 @@ function openWorkspace(program: Command): Promise<Workspace> {
 }
 
 function registerWorkspaceCommands(program: Command): void {
-  program.command("init <directory>")
+  program
+    .command("init <directory>")
     .description("Initialize an empty workspace")
     .option("--name <name>", "Workspace display name", "My Workspace")
     .action(async (directory: string, options: { name: string }) => {
@@ -80,22 +79,38 @@ function registerWorkspaceCommands(program: Command): void {
       printJson({ root: workspace.root, config: workspace.config });
     });
 
-  program.command("tree").description("List folders and documents").action(async () => {
-    printJson(await new ContentService(await openWorkspace(program)).tree());
-  });
+  program
+    .command("tree")
+    .description("List folders and documents")
+    .action(async () => {
+      printJson(await new ContentService(await openWorkspace(program)).tree());
+    });
 
-  program.command("libraries").description("List configured resource libraries").action(async () => {
-    printJson(await (await openWorkspace(program)).libraries());
-  });
+  program
+    .command("libraries")
+    .description("List configured resource libraries")
+    .action(async () => {
+      printJson(await (await openWorkspace(program)).libraries());
+    });
 
-  program.command("validate").description("Validate workspace, documents and references").action(async () => {
-    const workspace = await openWorkspace(program);
-    const assets = await new AssetService(workspace).list();
-    printJson({ valid: true, ...await new ContentService(workspace).validate(), assets: assets.length });
-  });
+  program
+    .command("validate")
+    .description("Validate workspace, documents and references")
+    .action(async () => {
+      const workspace = await openWorkspace(program);
+      const assets = await new AssetService(workspace).list();
+      printJson({
+        valid: true,
+        ...(await new ContentService(workspace).validate()),
+        assets: assets.length,
+      });
+    });
 
-  program.command("folder").description("Manage content folders")
-    .command("create").description("Create a folder")
+  program
+    .command("folder")
+    .description("Manage content folders")
+    .command("create")
+    .description("Create a folder")
     .requiredOption("--title <title>", "Display title")
     .option("--folder <path>", "Encoded parent path relative to content", "")
     .action(async (options: { title: string; folder: string }) => {
@@ -107,55 +122,82 @@ function registerWorkspaceCommands(program: Command): void {
 function registerContentCommands(program: Command): void {
   const content = program.command("content").description("Manage Markdown documents");
 
-  addBodyOptions(content.command("create").description("Create a private document")
-    .requiredOption("--title <title>", "Display title")
-    .addOption(new Option("--type <type>", "Document type").choices([...contentTypes]).makeOptionMandatory())
-    .option("--folder <path>", "Encoded directory relative to content"))
-    .action(async (options: CreateOptions) => {
-      const service = new ContentService(await openWorkspace(program));
-      printJson(await service.create({
+  addBodyOptions(
+    content
+      .command("create")
+      .description("Create a private document")
+      .requiredOption("--title <title>", "Display title")
+      .addOption(
+        new Option("--type <type>", "Document type")
+          .choices([...contentTypes])
+          .makeOptionMandatory(),
+      )
+      .option("--folder <path>", "Encoded directory relative to content"),
+  ).action(async (options: CreateOptions) => {
+    const service = new ContentService(await openWorkspace(program));
+    printJson(
+      await service.create({
         title: options.title,
         type: options.type,
         folder: options.folder,
         body: await readBody(options),
-      }));
-    });
+      }),
+    );
+  });
 
-  content.command("read").description("Read a document by UUID")
+  content
+    .command("read")
+    .description("Read a document by UUID")
     .requiredOption("--id <uuid>", "Document UUID")
     .action(async (options: { id: string }) => {
       printJson(await new ContentService(await openWorkspace(program)).read(options.id));
     });
 
-  addBodyOptions(content.command("update").description("Update a document at its expected revision")
-    .requiredOption("--id <uuid>", "Document UUID")
-    .requiredOption("--revision <hash>", "Expected revision from read")
-    .option("--properties <json>", "Top-level frontmatter patch"))
-    .action(async (options: UpdateOptions) => {
-      const service = new ContentService(await openWorkspace(program));
-      printJson(await service.update(options.id, {
+  addBodyOptions(
+    content
+      .command("update")
+      .description("Update a document at its expected revision")
+      .requiredOption("--id <uuid>", "Document UUID")
+      .requiredOption("--revision <hash>", "Expected revision from read")
+      .option("--properties <json>", "Top-level frontmatter patch"),
+  ).action(async (options: UpdateOptions) => {
+    const service = new ContentService(await openWorkspace(program));
+    printJson(
+      await service.update(options.id, {
         revision: options.revision,
         body: await readBody(options),
         properties: parseProperties(options.properties),
-      }));
-    });
+      }),
+    );
+  });
 }
 
 function registerAssetCommands(program: Command): void {
   const asset = program.command("asset").description("Manage local media resources");
-  asset.command("list").description("List assets").action(async () => {
-    printJson(await new AssetService(await openWorkspace(program)).list());
-  });
-  asset.command("import <file>").description("Import a local media file").action(async (file: string) => {
-    printJson(await new AssetService(await openWorkspace(program)).import(file));
-  });
+  asset
+    .command("list")
+    .description("List assets")
+    .action(async () => {
+      printJson(await new AssetService(await openWorkspace(program)).list());
+    });
+  asset
+    .command("import <file>")
+    .description("Import a local media file")
+    .action(async (file: string) => {
+      printJson(await new AssetService(await openWorkspace(program)).import(file));
+    });
 }
 
 function registerMcpCommand(program: Command): void {
-  program.command("mcp").description("Start the scoped MCP server over stdio")
+  program
+    .command("mcp")
+    .description("Start the scoped MCP server over stdio")
     .option("--read <uuid>", "Grant document read access; repeatable", appendGrant)
     .option("--write <uuid>", "Grant document body-write access; repeatable", appendGrant)
-    .option("--create-folder <path>", "Grant private creation in one encoded content folder; empty for root")
+    .option(
+      "--create-folder <path>",
+      "Grant private creation in one encoded content folder; empty for root",
+    )
     .action(async (options: McpOptions) => {
       await runMcp(await openWorkspace(program), {
         read: options.read ?? [],

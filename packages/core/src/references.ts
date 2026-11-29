@@ -27,22 +27,40 @@ export function collectReferences(body: string, properties?: Properties): Refere
   const imageDefinitions = new Set<string>();
   const definitions: Node[] = [];
   function walk(node: Node) {
-    if (node.type === "html") throw new Error("Raw HTML is not supported by reference validation");
-    if (node.type === "imageReference" && node.identifier) imageDefinitions.add(node.identifier);
-    if (node.type === "definition") definitions.push(node);
+    if (node.type === "html") {
+      throw new Error("Raw HTML is not supported by reference validation");
+    }
+    if (node.type === "imageReference" && node.identifier) {
+      imageDefinitions.add(node.identifier);
+    }
+    if (node.type === "definition") {
+      definitions.push(node);
+    }
     if ((node.type === "link" || node.type === "image") && typeof node.url === "string") {
-      result.push({ url: node.url, media: node.type === "image", library: node.type === "image" ? "images" : undefined });
+      result.push({
+        url: node.url,
+        media: node.type === "image",
+        library: node.type === "image" ? "images" : undefined,
+      });
     }
     node.children?.forEach(walk);
   }
   walk(tree);
-  for (const node of definitions) if (node.url) {
-    const media = imageDefinitions.has(node.identifier ?? "");
-    result.push({ url: node.url, media, library: media ? "images" : undefined });
+  for (const node of definitions) {
+    if (node.url) {
+      const media = imageDefinitions.has(node.identifier ?? "");
+      result.push({ url: node.url, media, library: media ? "images" : undefined });
+    }
   }
-  for (const [key, library] of [["cover", "images"], ["video", "videos"], ["subtitles", "subtitles"]] as const) {
+  for (const [key, library] of [
+    ["cover", "images"],
+    ["video", "videos"],
+    ["subtitles", "subtitles"],
+  ] as const) {
     const url = properties?.[key];
-    if (url) result.push({ url, media: true, literal: true, library });
+    if (url) {
+      result.push({ url, media: true, literal: true, library });
+    }
   }
   return result;
 }
@@ -57,21 +75,40 @@ export function collectReferences(body: string, properties?: Properties): Refere
  * @throws Error if the target violates path or protocol rules.
  */
 export function resolveReference(documentPath: string, ref: Reference): string | null {
-  if (!ref.literal && (/^[a-z][a-z0-9+.-]*:/i.test(ref.url) || ref.url.startsWith("//") || ref.url.startsWith("#"))) {
-    if (ref.media) throw new Error("Media must be imported into a local resource library");
-    if (/^(https?:|mailto:|tel:|#)/i.test(ref.url)) return null;
+  if (
+    !ref.literal &&
+    (/^[a-z][a-z0-9+.-]*:/i.test(ref.url) || ref.url.startsWith("//") || ref.url.startsWith("#"))
+  ) {
+    if (ref.media) {
+      throw new Error("Media must be imported into a local resource library");
+    }
+    if (/^(https?:|mailto:|tel:|#)/i.test(ref.url)) {
+      return null;
+    }
     throw new Error("Unsupported link protocol");
   }
   const raw = ref.literal ? ref.url : ref.url.split(/[?#]/, 1)[0]!;
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
   // Decode URI segments once, not the filename codec. An escaped slash in a
   // physical filename is represented as %252F in a Markdown URL.
-  const parts = raw.split("/").map(p => ref.literal ? p : decodeURIComponent(p));
-  if (raw.startsWith("/") || parts.some(p => /[\\/:\u0000]/.test(p) && p !== "")) throw new Error("Invalid reference path");
-  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(documentPath), ...parts));
-  if (!(resolved.startsWith("content/") || resolved.startsWith("assets/")) ||
-      resolved.split("/").some(p => p.startsWith("."))) throw new Error("Reference leaves allowed libraries");
-  if (ref.media && !resolved.startsWith("assets/" + ref.library + "/")) throw new Error("Media reference has incorrect library type");
+  const parts = raw.split("/").map((p) => (ref.literal ? p : decodeURIComponent(p)));
+  if (raw.startsWith("/") || parts.some((p) => /[\\/:\u0000]/.test(p) && p !== "")) {
+    throw new Error("Invalid reference path");
+  }
+  const resolved = path.posix.normalize(
+    path.posix.join(path.posix.dirname(documentPath), ...parts),
+  );
+  if (
+    !(resolved.startsWith("content/") || resolved.startsWith("assets/")) ||
+    resolved.split("/").some((p) => p.startsWith("."))
+  ) {
+    throw new Error("Reference leaves allowed libraries");
+  }
+  if (ref.media && !resolved.startsWith("assets/" + ref.library + "/")) {
+    throw new Error("Media reference has incorrect library type");
+  }
   if (resolved.startsWith("assets/")) {
     const segments = resolved.split("/");
     if (segments.length !== 3 || !libraryTypes.includes(segments[1] as LibraryType)) {
@@ -92,11 +129,18 @@ export function resolveReference(documentPath: string, ref: Reference): string |
  * @param properties - Validated metadata.
  * @throws Error if any reference is invalid or unavailable.
  */
-export async function validateReferences(root: string, documentPath: string, body: string, properties: Properties): Promise<void> {
+export async function validateReferences(
+  root: string,
+  documentPath: string,
+  body: string,
+  properties: Properties,
+): Promise<void> {
   const references = collectReferences(body, properties);
   for (const ref of references) {
     const target = resolveReference(documentPath, ref);
-    if (target && !(await fs.lstat(await safePath(root, target))).isFile()) throw new Error("Reference is not a file");
+    if (target && !(await fs.lstat(await safePath(root, target))).isFile()) {
+      throw new Error("Reference is not a file");
+    }
   }
 }
 
@@ -111,11 +155,18 @@ export async function validateReferences(root: string, documentPath: string, bod
  * @param newBody - Proposed body.
  * @throws Error if new local references or unsupported syntax are introduced.
  */
-export function assertNoNewLocalReferences(documentPath: string, oldBody: string, newBody: string): void {
-  const local = (body: string) => collectReferences(body).flatMap(ref => {
-    const target = resolveReference(documentPath, ref);
-    return target ? [target + "|" + (ref.media ? "media" : "link")] : [];
-  });
+export function assertNoNewLocalReferences(
+  documentPath: string,
+  oldBody: string,
+  newBody: string,
+): void {
+  const local = (body: string) =>
+    collectReferences(body).flatMap((ref) => {
+      const target = resolveReference(documentPath, ref);
+      return target ? [target + "|" + (ref.media ? "media" : "link")] : [];
+    });
   const previous = new Set(local(oldBody));
-  if (local(newBody).some(target => !previous.has(target))) throw new Error("New local references are not granted");
+  if (local(newBody).some((target) => !previous.has(target))) {
+    throw new Error("New local references are not granted");
+  }
 }

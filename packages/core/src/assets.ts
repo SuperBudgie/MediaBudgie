@@ -4,14 +4,15 @@ import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { encodeName, checkComponentLength } from "./filename.js";
 import { assertAvailable, safePath, withWriteLock } from "./filesystem.js";
-import { Workspace, libraryTypes, type LibraryType } from "./workspace.js";
+import type { Workspace } from "./workspace.js";
+import { libraryTypes, type LibraryType } from "./workspace.js";
 
 const extensions: Record<LibraryType, string[]> = {
   images: [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif"],
   videos: [".mp4", ".webm", ".mov", ".m4v"],
   audios: [".mp3", ".wav", ".ogg", ".m4a", ".flac"],
   subtitles: [".srt", ".vtt"],
-  attachments: [".pdf", ".zip", ".txt", ".csv"]
+  attachments: [".pdf", ".zip", ".txt", ".csv"],
 };
 
 /** Identity of a local media resource. */
@@ -42,13 +43,21 @@ export class AssetService {
     const result: AssetEntry[] = [];
     for (const type of libraryTypes) {
       const folder = "assets/" + type;
-      const entries = await fs.readdir(await safePath(this.workspace.root, folder), { withFileTypes: true });
+      const entries = await fs.readdir(await safePath(this.workspace.root, folder), {
+        withFileTypes: true,
+      });
       for (const entry of entries) {
-        if (entry.name.startsWith(".")) continue;
-        if (!entry.isFile()) throw new Error("Asset libraries must contain regular files only");
+        if (entry.name.startsWith(".")) {
+          continue;
+        }
+        if (!entry.isFile()) {
+          throw new Error("Asset libraries must contain regular files only");
+        }
         const relative = folder + "/" + entry.name;
         const stat = await fs.lstat(await safePath(this.workspace.root, relative));
-        if (!extensions[type].includes(path.extname(entry.name).toLowerCase())) throw new Error("Asset extension does not match library");
+        if (!extensions[type].includes(path.extname(entry.name).toLowerCase())) {
+          throw new Error("Asset extension does not match library");
+        }
         result.push({ path: relative, type, size: stat.size });
       }
     }
@@ -64,10 +73,14 @@ export class AssetService {
    */
   async import(source: string): Promise<AssetLocation> {
     const original = path.resolve(source);
-    if (!(await fs.lstat(original)).isFile()) throw new Error("Expected a regular source file");
+    if (!(await fs.lstat(original)).isFile()) {
+      throw new Error("Expected a regular source file");
+    }
     const extension = path.extname(original).toLowerCase();
-    const type = libraryTypes.find(t => extensions[t].includes(extension));
-    if (!type) throw new Error("Unsupported asset extension");
+    const type = libraryTypes.find((t) => extensions[t].includes(extension));
+    if (!type) {
+      throw new Error("Unsupported asset extension");
+    }
     const name = encodeName(path.basename(original, path.extname(original))) + extension;
     checkComponentLength(name);
     return withWriteLock(this.workspace.root, async () => {
@@ -75,13 +88,16 @@ export class AssetService {
       await assertAvailable(await safePath(this.workspace.root, folder), name);
       const relative = folder + "/" + name;
       const destination = await safePath(this.workspace.root, relative, true);
-      const temporary = path.join(path.dirname(destination), ".mediabudgie-" + randomUUID() + ".tmp");
+      const temporary = path.join(
+        path.dirname(destination),
+        ".mediabudgie-" + randomUUID() + ".tmp",
+      );
       try {
         // Copy to a hidden sibling so a reader never sees a partial import.
         await fs.copyFile(original, temporary, constants.COPYFILE_EXCL);
         await fs.link(temporary, destination);
       } finally {
-        await fs.unlink(temporary).catch(error => {
+        await fs.unlink(temporary).catch((error) => {
           if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
             throw error;
           }

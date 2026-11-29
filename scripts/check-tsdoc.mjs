@@ -12,7 +12,7 @@ async function sourcePaths(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      files.push(...await sourcePaths(filename));
+      files.push(...(await sourcePaths(filename)));
     } else if (entry.isFile() && filename.endsWith(".ts")) {
       files.push(filename);
     }
@@ -26,7 +26,7 @@ function report(source, position, message) {
 }
 
 function hasModifier(node, kind) {
-  return node.modifiers?.some(modifier => modifier.kind === kind) ?? false;
+  return node.modifiers?.some((modifier) => modifier.kind === kind) ?? false;
 }
 
 function checkFile(filename, text) {
@@ -34,11 +34,18 @@ function checkFile(filename, text) {
   const checked = new Set();
   function visit(node) {
     const exported = ts.isSourceFile(node.parent) && hasModifier(node, ts.SyntaxKind.ExportKeyword);
-    const declaration = ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ||
-      ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isVariableStatement(node) ||
+    const declaration =
+      ts.isFunctionDeclaration(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isVariableStatement(node) ||
       ts.isEnumDeclaration(node);
-    const publicMethod = ts.isMethodDeclaration(node) && ts.isClassDeclaration(node.parent) &&
-      !hasModifier(node, ts.SyntaxKind.PrivateKeyword) && !hasModifier(node, ts.SyntaxKind.ProtectedKeyword);
+    const publicMethod =
+      ts.isMethodDeclaration(node) &&
+      ts.isClassDeclaration(node.parent) &&
+      !hasModifier(node, ts.SyntaxKind.PrivateKeyword) &&
+      !hasModifier(node, ts.SyntaxKind.ProtectedKeyword);
     const docs = node.jsDoc ?? [];
     if (((exported && declaration) || publicMethod) && docs.length === 0) {
       report(source, node.getStart(source), "Missing TSDoc for public API");

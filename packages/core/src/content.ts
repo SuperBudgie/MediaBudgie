@@ -1,10 +1,25 @@
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { Workspace } from "./workspace.js";
+import type { Workspace } from "./workspace.js";
 import { encodeName, decodeName, documentFilename, titleFromFilename } from "./filename.js";
-import { atomicWrite, assertAvailable, readText, relativeParts, revisionOf, safePath, withWriteLock } from "./filesystem.js";
-import { contentTypeSchema, editMarkdown, newMarkdown, parseMarkdown, type ContentType, type Properties } from "./document.js";
+import {
+  atomicWrite,
+  assertAvailable,
+  readText,
+  relativeParts,
+  revisionOf,
+  safePath,
+  withWriteLock,
+} from "./filesystem.js";
+import {
+  contentTypeSchema,
+  editMarkdown,
+  newMarkdown,
+  parseMarkdown,
+  type ContentType,
+  type Properties,
+} from "./document.js";
 import { assertNoNewLocalReferences, validateReferences } from "./references.js";
 
 /**
@@ -67,7 +82,7 @@ export interface UpdateDocumentInput {
  */
 function assertContentPath(relative: string): void {
   const parts = relativeParts(relative);
-  if (parts[0] !== "content" || parts.some(part => part.startsWith("."))) {
+  if (parts[0] !== "content" || parts.some((part) => part.startsWith("."))) {
     throw new Error("Invalid content path");
   }
 }
@@ -96,8 +111,14 @@ export class ContentService {
     }
     const source = await readText(this.workspace.root, relative);
     const parsed = parseMarkdown(source);
-    return { id: parsed.properties.id, path: relative, title: titleFromFilename(path.posix.basename(relative)),
-      properties: parsed.properties, body: parsed.body, revision: revisionOf(source) };
+    return {
+      id: parsed.properties.id,
+      path: relative,
+      title: titleFromFilename(path.posix.basename(relative)),
+      properties: parsed.properties,
+      body: parsed.body,
+      revision: revisionOf(source),
+    };
   }
 
   /**
@@ -110,19 +131,34 @@ export class ContentService {
     const result: TreeEntry[] = [];
     const ids = new Set<string>();
     const visit = async (directory: string) => {
-      const entries = await fs.readdir(await safePath(this.workspace.root, directory), { withFileTypes: true });
+      const entries = await fs.readdir(await safePath(this.workspace.root, directory), {
+        withFileTypes: true,
+      });
       for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (entry.name.startsWith(".")) continue;
+        if (entry.name.startsWith(".")) {
+          continue;
+        }
         const relative = directory + "/" + entry.name;
-        if (entry.isSymbolicLink()) throw new Error("Symlinks are not supported in content");
+        if (entry.isSymbolicLink()) {
+          throw new Error("Symlinks are not supported in content");
+        }
         if (entry.isDirectory()) {
           result.push({ kind: "folder", path: relative, title: decodeName(entry.name) });
           await visit(relative);
         } else if (entry.isFile() && entry.name.endsWith(".md")) {
           const doc = await this.readPath(relative);
-          if (ids.has(doc.id)) throw new Error("Duplicate document ID");
+          if (ids.has(doc.id)) {
+            throw new Error("Duplicate document ID");
+          }
           ids.add(doc.id);
-          result.push({ kind: "document", id: doc.id, path: doc.path, title: doc.title, type: doc.properties.type, visibility: doc.properties.visibility });
+          result.push({
+            kind: "document",
+            id: doc.id,
+            path: doc.path,
+            title: doc.title,
+            type: doc.properties.type,
+            visibility: doc.properties.visibility,
+          });
         }
       }
     };
@@ -138,8 +174,10 @@ export class ContentService {
    * @throws Error if the document is unavailable.
    */
   async read(id: string): Promise<Document> {
-    const entry = (await this.tree()).find(e => e.kind === "document" && e.id === id);
-    if (!entry) throw new Error("Document not found");
+    const entry = (await this.tree()).find((e) => e.kind === "document" && e.id === id);
+    if (!entry) {
+      throw new Error("Document not found");
+    }
     return this.readPath(entry.path);
   }
 
@@ -180,9 +218,16 @@ export class ContentService {
       const parent = await safePath(this.workspace.root, directory);
       await assertAvailable(parent, name);
       const relative = directory + "/" + name;
-      const properties: Properties = { id: randomUUID(), type: contentTypeSchema.parse(input.type), visibility: "private", created_at: new Date().toISOString() };
+      const properties: Properties = {
+        id: randomUUID(),
+        type: contentTypeSchema.parse(input.type),
+        visibility: "private",
+        created_at: new Date().toISOString(),
+      };
       const body = input.body ?? "";
-      if (input.agent) assertNoNewLocalReferences(relative, "", body);
+      if (input.agent) {
+        assertNoNewLocalReferences(relative, "", body);
+      }
       await validateReferences(this.workspace.root, relative, body, properties);
       await atomicWrite(this.workspace.root, relative, newMarkdown(properties, body));
       return this.readPath(relative);
@@ -200,12 +245,20 @@ export class ContentService {
   async update(id: string, input: UpdateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
       const doc = await this.read(id);
-      if (doc.revision !== input.revision) throw new Error("Revision conflict");
+      if (doc.revision !== input.revision) {
+        throw new Error("Revision conflict");
+      }
       const patch = { ...input.properties };
-      if (input.agent && Object.keys(patch).length) throw new Error("Agent grant permits body edits only");
-      if (patch.visibility === "public" && !doc.properties.published_at && !patch.published_at) patch.published_at = new Date().toISOString();
+      if (input.agent && Object.keys(patch).length) {
+        throw new Error("Agent grant permits body edits only");
+      }
+      if (patch.visibility === "public" && !doc.properties.published_at && !patch.published_at) {
+        patch.published_at = new Date().toISOString();
+      }
       const source = await readText(this.workspace.root, doc.path);
-      if (revisionOf(source) !== input.revision) throw new Error("Revision conflict");
+      if (revisionOf(source) !== input.revision) {
+        throw new Error("Revision conflict");
+      }
       const updated = editMarkdown(source, input.body, patch);
       const parsed = parseMarkdown(updated);
       if (input.agent) {
@@ -227,7 +280,9 @@ export class ContentService {
    */
   async validate(): Promise<{ documents: number; libraries: number }> {
     const tree = await this.tree();
-    const documents = tree.filter((e): e is Extract<TreeEntry, {kind:"document"}> => e.kind === "document");
+    const documents = tree.filter(
+      (e): e is Extract<TreeEntry, { kind: "document" }> => e.kind === "document",
+    );
     for (const entry of documents) {
       const doc = await this.readPath(entry.path);
       await validateReferences(this.workspace.root, doc.path, doc.body, doc.properties);

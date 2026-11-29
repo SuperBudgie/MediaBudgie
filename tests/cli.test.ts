@@ -21,7 +21,7 @@ function json<T>(...args: string[]): T {
   return JSON.parse(result.stdout) as T;
 }
 
-await test("CLI help, validation and JSON command flow", async t => {
+await test("CLI help, validation and JSON command flow", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-cli-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   assert.match(cli("--help").stdout, /content/);
@@ -30,20 +30,71 @@ await test("CLI help, validation and JSON command flow", async t => {
   assert.notEqual(cli("tree", "--unknown").status, 0);
   json("init", root, "--name", "CLI");
   json("--workspace", root, "folder", "create", "--title", "Knowledge");
-  const doc = json<Document>("--workspace", root, "content", "create", "--title", "What is AI?", "--type", "article", "--folder", "Knowledge", "--body", "Draft");
+  const doc = json<Document>(
+    "--workspace",
+    root,
+    "content",
+    "create",
+    "--title",
+    "What is AI?",
+    "--type",
+    "article",
+    "--folder",
+    "Knowledge",
+    "--body",
+    "Draft",
+  );
   assert.equal(doc.path, "content/Knowledge/What is AI%3F.md");
-  const updated = json<Document>("content", "update", "--workspace", root, "--id", doc.id, "--revision", doc.revision, "--body", "Updated");
+  const updated = json<Document>(
+    "content",
+    "update",
+    "--workspace",
+    root,
+    "--id",
+    doc.id,
+    "--revision",
+    doc.revision,
+    "--body",
+    "Updated",
+  );
   assert.equal(updated.body, "Updated");
-  assert.equal(json<{valid:boolean}>("--workspace", root, "validate").valid, true);
+  assert.equal(json<{ valid: boolean }>("--workspace", root, "validate").valid, true);
 });
 
-await test("compiled MCP server works over stdio and respects repeated grants", async t => {
+await test("compiled MCP server works over stdio and respects repeated grants", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-stdio-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   json("init", root);
-  const first = json<Document>("--workspace", root, "content", "create", "--title", "First", "--type", "article");
-  const second = json<Document>("--workspace", root, "content", "create", "--title", "Second", "--type", "article");
-  const hidden = json<Document>("--workspace", root, "content", "create", "--title", "Hidden", "--type", "article");
+  const first = json<Document>(
+    "--workspace",
+    root,
+    "content",
+    "create",
+    "--title",
+    "First",
+    "--type",
+    "article",
+  );
+  const second = json<Document>(
+    "--workspace",
+    root,
+    "content",
+    "create",
+    "--title",
+    "Second",
+    "--type",
+    "article",
+  );
+  const hidden = json<Document>(
+    "--workspace",
+    root,
+    "content",
+    "create",
+    "--title",
+    "Hidden",
+    "--type",
+    "article",
+  );
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [entry, "--workspace", root, "mcp", "--read", first.id, "--read", second.id],

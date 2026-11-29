@@ -12,12 +12,16 @@ export default tseslint.config(
       "@typescript-eslint/await-thenable": "error",
       "@typescript-eslint/consistent-type-imports": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
-      "curly": ["error", "all"],
+      curly: ["error", "all"],
     },
   },
   {
     // These expressions deliberately detect invalid filename control characters.
-    files: ["packages/core/src/filename.ts", "packages/core/src/filesystem.ts", "packages/core/src/references.ts"],
+    files: [
+      "packages/core/src/filename.ts",
+      "packages/core/src/filesystem.ts",
+      "packages/core/src/references.ts",
+    ],
     rules: { "no-control-regex": "off" },
   },
 );
