@@ -39,3 +39,7 @@ Keep .env in a local runtime location outside every synchronized resource librar
 ## Acceptance
 
 An ungranted agent cannot read restricted titles, files, assets, history, indexes or caches. Attempts to escalate ACL or visibility fail. Sandbox tests cover filesystem traversal, arbitrary network access, secret reads and malicious template dependencies. Revalidate permissions immediately before publication.
+
+## Embedded Mastra agent
+
+Mastra is the selected embedded framework. See [Agent implementation](15-mastra-agent.md) for the first read-only filesystem snapshot, shared scoped domain access and limitations. Do not expose the authoritative workspace via unrestricted native tools or shell.

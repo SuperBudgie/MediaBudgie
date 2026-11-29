@@ -1,0 +1,27 @@
+name: Bootstrap Mastra agent dependencies
+on:
+  push:
+    branches: [feat/mastra-agent]
+permissions:
+  contents: write
+jobs:
+  bootstrap:
+    if: github.event.head_commit.message == 'feat: integrate scoped Mastra agent'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npx eslint packages tests --fix
+      - run: npm run format
+      - run: npm run check
+      - name: Commit generated lockfile and formatting
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json packages tests
+          git diff --cached --quiet && exit 0
+          git commit -m "build: lock Mastra dependencies and normalize source"
+          git push origin HEAD:refs/heads/feat/mastra-agent
