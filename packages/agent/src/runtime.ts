@@ -47,9 +47,10 @@ export async function runAgent(
     throw new Error("Native editing requires the live filesystem");
   }
   const access = new AgentContentAccess(workspace, options.grants);
-  const filesystem = options.liveFilesystem === false
-    ? undefined
-    : new MediaBudgieFilesystem(access, options.nativeEdit);
+  const filesystem =
+    options.liveFilesystem === false
+      ? undefined
+      : new MediaBudgieFilesystem(access, options.nativeEdit);
   const snapshot = filesystem ? undefined : await createAgentSnapshot(access);
   const agentWorkspace =
     snapshot?.workspace ??

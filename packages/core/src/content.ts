@@ -333,7 +333,10 @@ export class ContentService {
   async update(id: string, input: UpdateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
       const doc = input.agent ? (await this.readScoped(new Set([id])))[0]! : await this.read(id);
-      if (doc.revision !== input.revision || (input.expectedPath !== undefined && doc.path !== input.expectedPath)) {
+      if (
+        doc.revision !== input.revision ||
+        (input.expectedPath !== undefined && doc.path !== input.expectedPath)
+      ) {
         throw new Error("Revision conflict");
       }
       const patch = { ...input.properties };

@@ -116,7 +116,12 @@ export class AgentContentAccess {
    * @returns Updated document.
    * @throws Error on denied access, invalid references or revision conflict.
    */
-  async update(id: string, revision: string, body: string, expectedPath?: string): Promise<Document> {
+  async update(
+    id: string,
+    revision: string,
+    body: string,
+    expectedPath?: string,
+  ): Promise<Document> {
     if (!this.writable.has(id)) {
       throw new Error("Document unavailable");
     }

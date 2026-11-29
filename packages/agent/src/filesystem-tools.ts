@@ -46,10 +46,16 @@ export async function createLiveFilesystemTools(
       ...tool,
       execute: (input, context) => {
         const invoke = () => execute.call(tool, input, { ...context, workspace });
-        if (name === WORKSPACE_TOOLS.FILESYSTEM.READ_FILE ||
-            name === WORKSPACE_TOOLS.FILESYSTEM.EDIT_FILE) {
-          if (typeof input !== "object" || input === null ||
-              !("path" in input) || typeof input.path !== "string") {
+        if (
+          name === WORKSPACE_TOOLS.FILESYSTEM.READ_FILE ||
+          name === WORKSPACE_TOOLS.FILESYSTEM.EDIT_FILE
+        ) {
+          if (
+            typeof input !== "object" ||
+            input === null ||
+            !("path" in input) ||
+            typeof input.path !== "string"
+          ) {
             throw new Error("A virtual document path is required");
           }
           return name === WORKSPACE_TOOLS.FILESYSTEM.READ_FILE

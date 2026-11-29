@@ -13,7 +13,11 @@ import type {
   WorkspaceFilesystem,
   WriteOptions,
 } from "@mastra/core/workspace";
-import { newMarkdown, parseMarkdownEnvelope, type AgentContentAccess } from "../../core/src/index.js";
+import {
+  newMarkdown,
+  parseMarkdownEnvelope,
+  type AgentContentAccess,
+} from "../../core/src/index.js";
 
 interface VirtualEntry {
   type: "file" | "directory";
@@ -102,7 +106,10 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
    * @param access - Scoped content access service.
    * @param nativeEdit - Permit writes only inside a validated native edit invocation.
    */
-  constructor(private readonly access: AgentContentAccess, nativeEdit = false) {
+  constructor(
+    private readonly access: AgentContentAccess,
+    nativeEdit = false,
+  ) {
     this.readOnly = !nativeEdit;
   }
 
@@ -355,8 +362,13 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
     if (this.readOnly || !view?.active || !edit || edit.attempted) {
       throw readOnly();
     }
-    if (virtualPath(input) !== edit.path || typeof content !== "string" ||
-        options?.overwrite === false || options?.recursive || options?.expectedMtime) {
+    if (
+      virtualPath(input) !== edit.path ||
+      typeof content !== "string" ||
+      options?.overwrite === false ||
+      options?.recursive ||
+      options?.expectedMtime
+    ) {
       throw new Error("Unsupported native edit");
     }
     edit.attempted = true;
@@ -372,7 +384,9 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
     try {
       await this.access.update(edit.identity.id, edit.identity.revision, candidate.body, edit.path);
     } catch {
-      throw new Error("Edit denied, invalid content, or revision conflict; read the document again");
+      throw new Error(
+        "Edit denied, invalid content, or revision conflict; read the document again",
+      );
     }
   }
 
