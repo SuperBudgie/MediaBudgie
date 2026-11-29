@@ -3,8 +3,21 @@ import path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
 import { portableKey } from "./filename.js";
 
+/**
+ * Calculates a content revision for optimistic concurrency.
+ *
+ * @param text - UTF-8 text to hash.
+ * @returns SHA-256 hexadecimal digest.
+ */
 export const revisionOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
+/**
+ * Validates and splits a workspace-relative path without decoding it.
+ *
+ * @param relative - Slash-separated path; empty denotes the root.
+ * @returns Validated path components.
+ * @throws Error if a component is unsafe.
+ */
 export function relativeParts(relative: string): string[] {
   if (relative === "") return [];
   const parts = relative.split("/");
@@ -16,6 +29,16 @@ export function relativeParts(relative: string): string[] {
 
 // Existing path components must be regular files/directories, never symlinks.
 // The workspace root is trusted and canonicalized on open.
+/**
+ * Resolves a path under a trusted workspace root.
+ *
+ * @remarks Rejects symlinks and hard-linked files; not a race-free hostile-process sandbox.
+ * @param root - Canonical absolute workspace root.
+ * @param relative - Workspace-relative path.
+ * @param allowMissingLeaf - Whether only the final component may be absent.
+ * @returns Resolved absolute path.
+ * @throws Error if a path component is invalid.
+ */
 export async function safePath(root: string, relative: string, allowMissingLeaf = false): Promise<string> {
   const parts = relativeParts(relative);
   let current = root;
@@ -34,12 +57,27 @@ export async function safePath(root: string, relative: string, allowMissingLeaf 
   return current;
 }
 
+/**
+ * Checks for portable filename collisions.
+ *
+ * @param directory - Trusted existing parent directory.
+ * @param name - Proposed child name.
+ * @throws Error if a conflicting entry exists.
+ */
 export async function assertAvailable(directory: string, name: string): Promise<void> {
   if ((await fs.readdir(directory)).some(entry => portableKey(entry) === portableKey(name))) {
     throw new Error("A conflicting filename already exists");
   }
 }
 
+/**
+ * Reads a regular UTF-8 workspace file.
+ *
+ * @param root - Trusted workspace root.
+ * @param relative - Relative file path.
+ * @returns Decoded text.
+ * @throws Error if the path or UTF-8 contents are invalid.
+ */
 export async function readText(root: string, relative: string): Promise<string> {
   const file = await safePath(root, relative);
   const stat = await fs.lstat(file);
@@ -49,6 +87,16 @@ export async function readText(root: string, relative: string): Promise<string> 
 
 // Serialize cooperating writers with a workspace lock. A stale lock is never
 // automatically stolen: the operator must verify no writer is active.
+/**
+ * Serializes cooperating workspace writers.
+ *
+ * @remarks A stale lock is not stolen automatically. External writers are not isolated.
+ * @typeParam T - Protected operation result type.
+ * @param root - Trusted workspace root.
+ * @param task - Operation to run while holding the lock.
+ * @returns The operation result.
+ * @throws Error if locking or the task fails.
+ */
 export async function withWriteLock<T>(root: string, task: () => Promise<T>): Promise<T> {
   const lock = path.join(root, ".mediabudgie-write.lock");
   const handle = await fs.open(lock, "wx", 0o600).catch((error: NodeJS.ErrnoException) => {
@@ -64,6 +112,16 @@ export async function withWriteLock<T>(root: string, task: () => Promise<T>): Pr
   }
 }
 
+/**
+ * Creates a file exclusively or replaces an expected revision.
+ *
+ * @remarks Caller holds the write lock. This is a single-file operation.
+ * @param root - Trusted workspace root.
+ * @param relative - Relative destination.
+ * @param text - Complete new contents.
+ * @param expected - Existing revision; omit for exclusive creation.
+ * @throws Error on conflicts or write failure.
+ */
 export async function atomicWrite(root: string, relative: string, text: string, expected?: string): Promise<void> {
   const file = await safePath(root, relative, expected === undefined);
   const temporary = path.join(path.dirname(file), ".mediabudgie-" + randomUUID() + ".tmp");

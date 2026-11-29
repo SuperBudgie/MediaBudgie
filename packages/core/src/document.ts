@@ -1,10 +1,22 @@
 import { parseDocument, stringify } from "yaml";
 import { z } from "zod";
 
+/**
+ * Supported document types.
+ */
 export const contentTypes = ["article", "note", "post", "video", "page"] as const;
+/**
+ * Runtime validator for document types.
+ */
 export const contentTypeSchema = z.enum(contentTypes);
+/**
+ * Supported document type, independent of its folder.
+ */
 export type ContentType = z.infer<typeof contentTypeSchema>;
 
+/**
+ * Validates frontmatter while preserving extension properties.
+ */
 export const propertiesSchema = z.object({
   id: z.string().uuid(),
   type: contentTypeSchema,
@@ -24,8 +36,18 @@ export const propertiesSchema = z.object({
   if (data.visibility === "public" && !data.published_at) ctx.addIssue({ code: "custom", message: "Public content needs published_at" });
 });
 
+/**
+ * Validated persisted document metadata.
+ */
 export type Properties = z.infer<typeof propertiesSchema>;
 
+/**
+ * Parses Markdown with required YAML frontmatter.
+ *
+ * @param source - Complete file contents.
+ * @returns Validated metadata, mutable YAML, exact prefix and body.
+ * @throws Error if the frontmatter is missing or invalid.
+ */
 export function parseMarkdown(source: string) {
   const match = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|(?![\s\S]))/m.exec(source);
   if (!match || match.index !== 0) throw new Error("Missing YAML frontmatter");
@@ -35,11 +57,29 @@ export function parseMarkdown(source: string) {
   return { properties, yaml, prefix: match[0], body: source.slice(match[0].length) };
 }
 
+/**
+ * Serializes a new Markdown document.
+ *
+ * @param properties - Validated initial metadata.
+ * @param body - Markdown body without frontmatter.
+ * @returns Complete file contents.
+ * @throws Error if metadata fails validation.
+ */
 export function newMarkdown(properties: Properties, body: string): string {
   propertiesSchema.parse(properties);
   return "---\n" + stringify(properties) + "---\n" + body;
 }
 
+/**
+ * Updates the body and selected metadata without discarding other properties.
+ *
+ * @remarks Body-only edits preserve the original prefix, except for a required delimiter newline. Null patch values remove optional properties.
+ * @param source - Existing file contents.
+ * @param body - Replacement body; undefined preserves it.
+ * @param patch - Top-level metadata changes.
+ * @returns Updated file contents.
+ * @throws Error if a protected property changes or validation fails.
+ */
 export function editMarkdown(source: string, body: string | undefined, patch: Record<string, unknown> = {}): string {
   const parsed = parseMarkdown(source);
   if (Object.hasOwn(patch, "id") || Object.hasOwn(patch, "created_at") || Object.hasOwn(patch, "title")) {

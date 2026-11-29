@@ -8,6 +8,10 @@ Use English for all repository-facing engineering artifacts: design specificatio
 
 Read README.md and docs/12-decisions.md before changing architecture. Consult the relevant module document before implementation. Distinguish confirmed requirements from proposals and unverified assumptions. Update the corresponding design document and decision record when an approved design changes.
 
+## Coding and documentation standards
+
+Follow [docs/14-coding-standards.md](docs/14-coding-standards.md). Exported APIs and public service methods require valid TSDoc. Document contracts, invariants, side effects and failure conditions. Use clear names, named domain types, strict TypeScript and readable control flow. Run `npm run check:docs` and `npm test` before proposing a merge.
+
 ## Engineering constraints
 
 - Local files are the source of truth; avoid redundant persistent metadata.

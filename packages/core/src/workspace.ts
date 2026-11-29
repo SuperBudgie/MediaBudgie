@@ -4,8 +4,17 @@ import { stringify, parseDocument } from "yaml";
 import { z } from "zod";
 import { readText, safePath } from "./filesystem.js";
 
+/**
+ * Supported media library directory names.
+ */
 export const libraryTypes = ["images", "videos", "audios", "subtitles", "attachments"] as const;
+/**
+ * Media library type; the default text library is separate.
+ */
 export type LibraryType = typeof libraryTypes[number];
+/**
+ * Runtime validator for version-one workspace configuration.
+ */
 export const configSchema = z.object({
   schema_version: z.literal(1),
   name: z.string().min(1),
@@ -13,11 +22,32 @@ export const configSchema = z.object({
   channels: z.record(z.unknown())
 }).passthrough();
 
+/**
+ * Validated workspace configuration.
+ */
 export type WorkspaceConfig = z.infer<typeof configSchema>;
 
+/** Local resource library and its configured provider. */
+export interface ResourceLibrary {
+  type: "text" | LibraryType;
+  path: string;
+  provider: string;
+}
+
+/**
+ * Represents a validated local workspace and its resource libraries.
+ */
 export class Workspace {
   private constructor(public readonly root: string, public readonly config: WorkspaceConfig) {}
 
+  /**
+   * Initializes an empty workspace with default files and directories.
+   *
+   * @param location - Target directory; must be empty if it exists.
+   * @param name - Display name.
+   * @returns Opened workspace.
+   * @throws Error if the target is invalid or initialization fails.
+   */
   static async create(location: string, name: string): Promise<Workspace> {
     const config = configSchema.parse({ schema_version: 1, name, website: { language: "en", theme: "default" }, channels: {} });
     const root = path.resolve(location);
@@ -42,6 +72,13 @@ export class Workspace {
     return Workspace.open(root);
   }
 
+  /**
+   * Opens and validates an existing local workspace.
+   *
+   * @param location - Workspace directory.
+   * @returns Workspace with a canonical root.
+   * @throws Error if required configuration or directories are invalid.
+   */
   static async open(location: string): Promise<Workspace> {
     const root = await fs.realpath(location);
     if (!(await fs.stat(root)).isDirectory()) throw new Error("Expected workspace directory");
@@ -55,8 +92,14 @@ export class Workspace {
     return workspace;
   }
 
-  async libraries() {
-    const descriptors = [{ type: "text", path: "" }, ...libraryTypes.map(type => ({ type, path: "assets/" + type }))];
+  /**
+   * Discovers independently configured text and media libraries.
+   *
+   * @returns Library descriptors and provider identifiers.
+   * @throws Error if a descriptor is missing or invalid.
+   */
+  async libraries(): Promise<ResourceLibrary[]> {
+    const descriptors: Omit<ResourceLibrary, "provider">[] = [{ type: "text", path: "" }, ...libraryTypes.map(type => ({ type, path: "assets/" + type }))];
     return Promise.all(descriptors.map(async library => {
       const filename = library.path ? library.path + "/.storage.yaml" : ".storage.yaml";
       const yaml = parseDocument(await readText(this.root, filename));

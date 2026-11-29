@@ -7,15 +7,58 @@ import { atomicWrite, assertAvailable, readText, relativeParts, revisionOf, safe
 import { contentTypeSchema, editMarkdown, newMarkdown, parseMarkdown, type ContentType, type Properties } from "./document.js";
 import { assertNoNewLocalReferences, validateReferences } from "./references.js";
 
+/**
+ * In-memory document; the source file remains authoritative.
+ */
 export interface Document {
+  /** Stable UUID persisted in frontmatter. */
   id: string;
+  /** Canonical workspace-relative path. */
   path: string;
+  /** Display title decoded from the filename. */
   title: string;
+  /** Validated YAML metadata. */
   properties: Properties;
+  /** Markdown body without frontmatter. */
   body: string;
+  /** Source hash used for optimistic concurrency. */
   revision: string;
 }
-export type TreeEntry = { kind: "folder"; path: string; title: string } | { kind: "document"; path: string; title: string; id: string; type: ContentType; visibility: "private" | "public" };
+/**
+ * Folder or document entry derived from the content tree.
+ */
+export type TreeEntry =
+  | { kind: "folder"; path: string; title: string }
+  | {
+      kind: "document";
+      path: string;
+      title: string;
+      id: string;
+      type: ContentType;
+      visibility: "private" | "public";
+    };
+
+/** Input for creating a private document. */
+export interface CreateDocumentInput {
+  title: string;
+  type: ContentType;
+  /** Encoded directory path relative to content. */
+  folder?: string;
+  body?: string;
+  /** Applies the initial MCP restrictions. */
+  agent?: boolean;
+}
+
+/** Input for an optimistic document update. */
+export interface UpdateDocumentInput {
+  /** Revision returned by the previous read. */
+  revision: string;
+  body?: string;
+  /** Top-level property changes; null removes an optional property. */
+  properties?: Record<string, unknown>;
+  /** Applies the initial MCP restrictions. */
+  agent?: boolean;
+}
 
 /**
  * Validates a content path before any filesystem mutation.
@@ -29,6 +72,11 @@ function assertContentPath(relative: string): void {
   }
 }
 
+/**
+ * Manages local content for an opened workspace.
+ *
+ * @remarks Intended for trusted callers; the MCP adapter applies scoped grants.
+ */
 export class ContentService {
   constructor(public readonly workspace: Workspace) {}
 
@@ -43,12 +91,18 @@ export class ContentService {
       properties: parsed.properties, body: parsed.body, revision: revisionOf(source) };
   }
 
+  /**
+   * Scans the filesystem for navigable content.
+   *
+   * @returns Flat entries in traversal order.
+   * @throws Error if a document is invalid or an identity is duplicated.
+   */
   async tree(): Promise<TreeEntry[]> {
     const result: TreeEntry[] = [];
     const ids = new Set<string>();
     const visit = async (directory: string) => {
       const entries = await fs.readdir(await safePath(this.workspace.root, directory), { withFileTypes: true });
-      for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
+      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
         if (entry.name.startsWith(".")) continue;
         const relative = directory + "/" + entry.name;
         if (entry.isSymbolicLink()) throw new Error("Symlinks are not supported in content");
@@ -67,12 +121,27 @@ export class ContentService {
     return result;
   }
 
+  /**
+   * Reads a document using its stable identity.
+   *
+   * @param id - Document UUID.
+   * @returns Current document and revision.
+   * @throws Error if the document is unavailable.
+   */
   async read(id: string): Promise<Document> {
     const entry = (await this.tree()).find(e => e.kind === "document" && e.id === id);
     if (!entry) throw new Error("Document not found");
     return this.readPath(entry.path);
   }
 
+  /**
+   * Creates a visible content folder and its collection configuration.
+   *
+   * @param parent - Encoded path relative to content; empty denotes the root.
+   * @param title - Display name.
+   * @returns Workspace-relative folder path.
+   * @throws Error if the destination is invalid or conflicts.
+   */
   async createFolder(parent: string, title: string): Promise<string> {
     return withWriteLock(this.workspace.root, async () => {
       const directory = parent ? "content/" + parent : "content";
@@ -87,7 +156,14 @@ export class ContentService {
     });
   }
 
-  async create(input: { title: string; type: ContentType; folder?: string; body?: string; agent?: boolean }): Promise<Document> {
+  /**
+   * Creates a private Markdown document with a stable identity.
+   *
+   * @param input - Document creation parameters.
+   * @returns Persisted document and revision.
+   * @throws Error if the destination, content or references are invalid.
+   */
+  async create(input: CreateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
       const directory = input.folder ? "content/" + input.folder : "content";
       assertContentPath(directory);
@@ -104,7 +180,15 @@ export class ContentService {
     });
   }
 
-  async update(id: string, input: { revision: string; body?: string; properties?: Record<string, unknown>; agent?: boolean }): Promise<Document> {
+  /**
+   * Updates a document at its expected revision.
+   *
+   * @param id - Stable document UUID.
+   * @param input - Revision, body, property patch and caller restrictions.
+   * @returns Updated document and revision.
+   * @throws Error if authorization, revision or validation checks fail.
+   */
+  async update(id: string, input: UpdateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
       const doc = await this.read(id);
       if (doc.revision !== input.revision) throw new Error("Revision conflict");
@@ -126,6 +210,12 @@ export class ContentService {
     });
   }
 
+  /**
+   * Validates documents, supported references and storage descriptors.
+   *
+   * @returns Counts of validated documents and libraries.
+   * @throws Error if validation fails.
+   */
   async validate(): Promise<{ documents: number; libraries: number }> {
     const tree = await this.tree();
     const documents = tree.filter((e): e is Extract<TreeEntry, {kind:"document"}> => e.kind === "document");

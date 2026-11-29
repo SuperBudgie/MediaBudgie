@@ -3,16 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*"],
-  "engines": {"node": ">=22"},
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test dist/tests/*.test.js",
-    "cli": "node dist/packages/cli/src/main.js"
+    "cli": "node dist/packages/cli/src/main.js",
+    "check:docs": "node scripts/check-tsdoc.mjs",
+    "format": "prettier --write packages tests scripts"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "@microsoft/tsdoc": "^0.15.1",
+    "prettier": "^3.6.2"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.5",

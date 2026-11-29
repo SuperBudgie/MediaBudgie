@@ -3,13 +3,26 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { ContentService, contentTypes, type Workspace } from "../../core/src/index.js";
 
+/**
+ * Operator-authorized grants for a single MCP session.
+ */
 export interface AgentGrants {
+  /** Document UUIDs granted read access. */
   read: string[];
+  /** Document UUIDs granted read and body-write access. */
   write: string[];
+  /** Encoded creation directory relative to content. */
   createFolder?: string;
 }
 
-export function createMcpServer(workspace: Workspace, grants: AgentGrants) {
+/**
+ * Creates an MCP server with scoped content tools.
+ *
+ * @param workspace - Validated workspace.
+ * @param grants - Explicit document and optional creation grants.
+ * @returns Unconnected MCP server.
+ */
+export function createMcpServer(workspace: Workspace, grants: AgentGrants): McpServer {
   const content = new ContentService(workspace);
   const writable = new Set(grants.write);
   const readable = new Set([...grants.read, ...grants.write]);
@@ -37,14 +50,22 @@ export function createMcpServer(workspace: Workspace, grants: AgentGrants) {
       title: z.string(), type: z.enum(contentTypes), body: z.string().optional()
     }, async ({ title, type, body }) => guarded(async () => {
       const doc = await content.create({ title, type, body, folder: grants.createFolder, agent: true });
-      readable.add(doc.id); writable.add(doc.id);
+      readable.add(doc.id);
+      writable.add(doc.id);
       return doc;
     }));
   }
   return server;
 }
 
-export async function runMcp(workspace: Workspace, grants: AgentGrants) {
+/**
+ * Connects a scoped MCP server over standard input and output.
+ *
+ * @param workspace - Validated workspace.
+ * @param grants - Operator-authorized session grants.
+ * @returns Promise resolving when the transport connects.
+ */
+export async function runMcp(workspace: Workspace, grants: AgentGrants): Promise<void> {
   const server = createMcpServer(workspace, grants);
   await server.connect(new StdioServerTransport());
 }

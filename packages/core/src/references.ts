@@ -7,8 +7,19 @@ import { safePath } from "./filesystem.js";
 import type { Properties } from "./document.js";
 
 type Node = { type: string; url?: string; children?: Node[]; identifier?: string; value?: string };
+/**
+ * Reference discovered in Markdown or a known media property.
+ */
 export type Reference = { url: string; media: boolean; literal?: boolean; library?: string };
 
+/**
+ * Collects links, images, definitions and known media fields.
+ *
+ * @param body - Markdown without frontmatter.
+ * @param properties - Optional validated metadata.
+ * @returns Discovered references.
+ * @throws Error if unsupported raw HTML is present.
+ */
 export function collectReferences(body: string, properties?: Properties): Reference[] {
   const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Node;
   const result: Reference[] = [];
@@ -35,6 +46,15 @@ export function collectReferences(body: string, properties?: Properties): Refere
   return result;
 }
 
+/**
+ * Resolves a local content or media reference.
+ *
+ * @remarks Markdown URI segments are decoded once; literal metadata paths are not URI-decoded.
+ * @param documentPath - Relative source document path.
+ * @param ref - Reference to resolve.
+ * @returns Local target or null for an allowed external link or fragment.
+ * @throws Error if the target violates path or protocol rules.
+ */
 export function resolveReference(documentPath: string, ref: Reference): string | null {
   if (!ref.literal && (/^[a-z][a-z0-9+.-]*:/i.test(ref.url) || ref.url.startsWith("//") || ref.url.startsWith("#"))) {
     if (ref.media) throw new Error("Media must be imported into a local resource library");
@@ -55,7 +75,16 @@ export function resolveReference(documentPath: string, ref: Reference): string |
   return resolved;
 }
 
-export async function validateReferences(root: string, documentPath: string, body: string, properties: Properties) {
+/**
+ * Validates supported local references against existing regular files.
+ *
+ * @param root - Trusted workspace root.
+ * @param documentPath - Relative source document path.
+ * @param body - Markdown source.
+ * @param properties - Validated metadata.
+ * @throws Error if any reference is invalid or unavailable.
+ */
+export async function validateReferences(root: string, documentPath: string, body: string, properties: Properties): Promise<void> {
   const references = collectReferences(body, properties);
   for (const ref of references) {
     const target = resolveReference(documentPath, ref);
@@ -65,7 +94,16 @@ export async function validateReferences(root: string, documentPath: string, bod
 
 // Agent updates may preserve existing local references but not introduce new
 // ones until asset and target-document grants are implemented.
-export function assertNoNewLocalReferences(documentPath: string, oldBody: string, newBody: string) {
+/**
+ * Restricts agent edits to existing local references.
+ *
+ * @remarks New paths are denied without probing the filesystem.
+ * @param documentPath - Relative source document path.
+ * @param oldBody - Previously authorized body.
+ * @param newBody - Proposed body.
+ * @throws Error if new local references or unsupported syntax are introduced.
+ */
+export function assertNoNewLocalReferences(documentPath: string, oldBody: string, newBody: string): void {
   const local = (body: string) => collectReferences(body).flatMap(ref => {
     const target = resolveReference(documentPath, ref);
     return target ? [target + "|" + (ref.media ? "media" : "link")] : [];

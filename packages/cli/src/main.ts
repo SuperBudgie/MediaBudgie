@@ -26,7 +26,8 @@ const body = async () => {
   return values["body-file"] !== undefined ? fs.readFile(values["body-file"], "utf8") : values.body;
 };
 
-async function main() {
+/** Dispatches trusted CLI commands or starts the scoped MCP transport. */
+async function main(): Promise<void> {
   if (values.help || !command) {
     console.log("MediaBudgie CLI\n" +
       "  init <directory> --name <name>\n" +

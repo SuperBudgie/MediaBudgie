@@ -13,10 +13,32 @@ const extensions: Record<LibraryType, string[]> = {
   attachments: [".pdf", ".zip", ".txt", ".csv"]
 };
 
+/** Identity of a local media resource. */
+export interface AssetLocation {
+  path: string;
+  type: LibraryType;
+}
+
+/** Filesystem-derived asset metadata. */
+export interface AssetEntry extends AssetLocation {
+  size: number;
+}
+
+/**
+ * Manages flat, type-specific local media libraries.
+ *
+ * @remarks Classification is extension-based; content sniffing is not yet implemented.
+ */
 export class AssetService {
   constructor(private readonly workspace: Workspace) {}
-  async list() {
-    const result: { path: string; type: LibraryType; size: number }[] = [];
+  /**
+   * Lists regular files in the supported media libraries.
+   *
+   * @returns Relative asset paths, types and byte sizes.
+   * @throws Error if a library contains an invalid entry.
+   */
+  async list(): Promise<AssetEntry[]> {
+    const result: AssetEntry[] = [];
     for (const type of libraryTypes) {
       const folder = "assets/" + type;
       const entries = await fs.readdir(await safePath(this.workspace.root, folder), { withFileTypes: true });
@@ -32,7 +54,14 @@ export class AssetService {
     return result;
   }
 
-  async import(source: string) {
+  /**
+   * Copies a local file to the corresponding library without overwriting.
+   *
+   * @param source - Local file path supplied by a trusted operator.
+   * @returns Imported asset path and library type.
+   * @throws Error if the source is unsupported or conflicts.
+   */
+  async import(source: string): Promise<AssetLocation> {
     const original = path.resolve(source);
     if (!(await fs.lstat(original)).isFile()) throw new Error("Expected a regular source file");
     const extension = path.extname(original).toLowerCase();
