@@ -138,7 +138,10 @@ await test("YAML aliases cannot hide a duplicate granted identity", async (t) =>
   const doc = await content.create({ title: "Allowed", type: "article" });
   const original = path.join(root, doc.path);
   const source = await fs.readFile(original, "utf8");
-  const invalid = source.replace("type: article", "type: article\nanchor: &value text\nother: *value");
+  const invalid = source.replace(
+    "type: article",
+    "type: article\nanchor: &value text\nother: *value",
+  );
   const duplicate = path.join(root, "content", "ZZ Duplicate.md");
   const access = new AgentContentAccess(workspace, { read: [], write: [doc.id] });
 
