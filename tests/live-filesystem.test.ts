@@ -8,6 +8,7 @@ import {
   readFileTool,
   listFilesTool,
   grepTool,
+  type WorkspaceFilesystem,
 } from "@mastra/core/workspace";
 import { RequestContext } from "@mastra/core/request-context";
 import { Workspace, ContentService, AgentContentAccess } from "../packages/core/src/index.js";
@@ -62,7 +63,7 @@ await test("live adapter denies host paths, hidden paths and native mutations", 
     await assert.rejects(filesystem.readFile(target));
     await assert.rejects(filesystem.stat(target));
   }
-  const provider: import("@mastra/core/workspace").WorkspaceFilesystem = filesystem;
+  const provider: WorkspaceFilesystem = filesystem;
   await assert.rejects(provider.writeFile(doc.path, "bad"), /read-only/);
   await assert.rejects(provider.appendFile(doc.path, "bad"), /read-only/);
   await assert.rejects(provider.deleteFile(doc.path), /read-only/);
