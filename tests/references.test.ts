@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import {
   Workspace,
   ContentService,
@@ -201,5 +202,84 @@ await test("trusted reference plans include incoming and outgoing edits without 
   await assert.rejects(
     manager.planMoves([{ from: target.path, to: "content/New.md" }]),
     /frontmatter/,
+  );
+});
+
+await test("leading file BOM is preserved in rename plans and byte revisions", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-bom-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "References");
+  const content = new ContentService(workspace);
+  const doc = await content.create({ title: "Guide", type: "article", body: "Hello" });
+  const file = path.join(root, doc.path);
+  const original = await fs.readFile(file);
+  const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), original]);
+  await fs.writeFile(file, bytes);
+  const revision = createHash("sha256").update(bytes).digest("hex");
+  const plan = await new ReferenceManager(workspace).planMoves([
+    { from: doc.path, to: "content/Renamed.md" },
+  ]);
+  assert.equal(plan.documents[0]!.rewritten, 0);
+  assert.deepEqual(Buffer.from(plan.documents[0]!.source, "utf8"), bytes);
+  assert.equal(plan.documents[0]!.revision, revision);
+  assert.notEqual(revision, doc.revision);
+  assert.equal((await content.read(doc.id)).revision, revision);
+  assert.equal((await content.readScoped(new Set([doc.id])))[0]!.revision, revision);
+  await assert.rejects(
+    content.update(doc.id, { revision: doc.revision, body: "stale" }),
+    /Revision conflict/,
+  );
+  assert.deepEqual(await fs.readFile(file), bytes);
+  const updated = await content.update(doc.id, { revision, body: "Changed" });
+  const updatedBytes = await fs.readFile(file);
+  assert.ok(updatedBytes.subarray(0, 3).equals(bytes.subarray(0, 3)));
+  assert.equal(updated.revision, createHash("sha256").update(updatedBytes).digest("hex"));
+  assert.equal(parseMarkdown(updatedBytes.toString("utf8")).body, "Changed");
+});
+
+await test("reference and metadata rewrites preserve the file BOM separately from the body BOM", () => {
+  const original =
+    "\uFEFF" +
+    newMarkdown(
+      { ...properties, cover: "../assets/images/cover.png" },
+      "\uFEFF![Cover](../assets/images/cover.png)\n",
+    );
+  const result = rewriteDocumentReferences(
+    "content/Guide.md",
+    original,
+    new Map([["assets/images/cover.png", "assets/images/new.png"]]),
+  );
+  assert.ok(result.source.startsWith("\uFEFF---\n"));
+  assert.equal(parseMarkdown(result.source).properties.cover, "../assets/images/new.png");
+  assert.equal(parseMarkdown(result.source).body, "\uFEFF![Cover](../assets/images/new.png)\n");
+  assert.equal(result.rewritten, 2);
+});
+
+await test("planner checks complete filename component lengths including extensions", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-length-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "References");
+  const doc = await new ContentService(workspace).create({ title: "Guide", type: "article" });
+  const asset = "assets/images/cover.png";
+  await fs.writeFile(path.join(root, asset), "fixture");
+  const manager = new ReferenceManager(workspace);
+  for (const [from, prefix, ext, limit] of [
+    [doc.path, "content/", ".md", 252],
+    [asset, "assets/images/", ".png", 251],
+  ] as const) {
+    const valid = prefix + "a".repeat(limit) + ext;
+    const invalid = prefix + "a".repeat(limit + 1) + ext;
+    assert.equal((await manager.planMoves([{ from, to: valid }])).moves[0]!.to, valid);
+    await assert.rejects(manager.planMoves([{ from, to: invalid }]), /component is too long/);
+  }
+  const unicodeValid = "content/" + "中".repeat(84) + ".md";
+  const unicodeInvalid = "content/" + "中".repeat(84) + "a.md";
+  assert.equal(
+    (await manager.planMoves([{ from: doc.path, to: unicodeValid }])).moves[0]!.to,
+    unicodeValid,
+  );
+  await assert.rejects(
+    manager.planMoves([{ from: doc.path, to: unicodeInvalid }]),
+    /component is too long/,
   );
 });

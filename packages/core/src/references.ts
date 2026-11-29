@@ -4,7 +4,7 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import { safePath, relativeParts } from "./filesystem.js";
-import { decodeName, portableKey, titleFromFilename } from "./filename.js";
+import { checkComponentLength, decodeName, portableKey, titleFromFilename } from "./filename.js";
 import { parse as parseTokens, postprocess, preprocess } from "micromark";
 import { gfm } from "micromark-extension-gfm";
 import { editMarkdown, parseMarkdown, type Properties } from "./document.js";
@@ -211,6 +211,9 @@ export function assertNoNewLocalReferences(
  */
 export function assertReferenceTarget(target: string): void {
   const parts = relativeParts(target);
+  for (const part of parts) {
+    checkComponentLength(part);
+  }
   if (parts.some((part) => part.startsWith("."))) {
     throw new Error("Hidden reference target");
   }

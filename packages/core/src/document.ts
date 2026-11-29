@@ -61,11 +61,11 @@ export type Properties = z.infer<typeof propertiesSchema>;
  *
  * @remarks Identity discovery must precede alias expansion and schema validation.
  * @param source - Complete file contents.
- * @returns Parsed YAML, exact prefix and body.
+ * @returns Parsed YAML, exact prefix (including any leading BOM) and body.
  * @throws Error if the frontmatter is missing or syntactically invalid.
  */
 export function parseMarkdownEnvelope(source: string) {
-  const match = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|(?![\s\S]))/m.exec(source);
+  const match = /^\uFEFF?---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|(?![\s\S]))/m.exec(source);
   if (!match || match.index !== 0) {
     throw new Error("Missing YAML frontmatter");
   }
@@ -124,7 +124,7 @@ export function newMarkdown(properties: Properties, body: string): string {
 /**
  * Updates the body and selected metadata without discarding other properties.
  *
- * @remarks Body-only edits preserve the original prefix, except for a required delimiter newline. Null patch values remove optional properties.
+ * @remarks Body-only edits preserve the original prefix, except for a required delimiter newline. Metadata edits retain any leading BOM. Null patch values remove optional properties.
  * @param source - Existing file contents.
  * @param body - Replacement body; undefined preserves it.
  * @param patch - Top-level metadata changes.
@@ -156,7 +156,7 @@ export function editMarkdown(
   }
   propertiesSchema.parse(parsed.yaml.toJS({ maxAliasCount: 0 }));
   const prefix = Object.keys(patch).length
-    ? "---\n" + parsed.yaml.toString() + "---\n"
+    ? (parsed.prefix.startsWith("\uFEFF") ? "\uFEFF" : "") + "---\n" + parsed.yaml.toString() + "---\n"
     : parsed.prefix;
   const nextBody = body ?? parsed.body;
   // An EOF delimiter is valid only while no body follows it.
