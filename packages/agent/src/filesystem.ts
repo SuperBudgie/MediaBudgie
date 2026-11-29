@@ -180,12 +180,15 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
     const key = virtualPath(input);
     const entries = descendants(await this.entries(), key);
     const maxDepth = options?.recursive ? (options.maxDepth ?? Infinity) : 1;
-    const extensions = options?.extension
-      ? [options.extension].flat()
-      : undefined;
+    const extensions = options?.extension ? [options.extension].flat() : undefined;
     return entries
       .filter((entry) => entry.path.split("/").length <= maxDepth)
-      .filter((entry) => entry.type === "directory" || !extensions || extensions.includes(path.posix.extname(entry.name)))
+      .filter(
+        (entry) =>
+          entry.type === "directory" ||
+          !extensions ||
+          extensions.includes(path.posix.extname(entry.name)),
+      )
       .map((entry) => ({
         name: options?.recursive ? entry.path : entry.name,
         type: entry.type,

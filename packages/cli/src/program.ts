@@ -234,7 +234,7 @@ function registerAgentCommand(program: Command): void {
       printJson(
         await runAgent(workspace, {
           model: options.model,
-        liveFilesystem: options.liveFilesystem,
+          liveFilesystem: options.liveFilesystem,
           prompt,
           grants: {
             read: options.read ?? [],

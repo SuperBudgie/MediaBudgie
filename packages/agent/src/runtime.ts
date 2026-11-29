@@ -42,9 +42,11 @@ export async function runAgent(
   }
   const access = new AgentContentAccess(workspace, options.grants);
   const snapshot = options.liveFilesystem ? undefined : await createAgentSnapshot(access);
-  const agentWorkspace = snapshot?.workspace ?? new MastraWorkspace({
-    filesystem: new MediaBudgieFilesystem(access),
-  });
+  const agentWorkspace =
+    snapshot?.workspace ??
+    new MastraWorkspace({
+      filesystem: new MediaBudgieFilesystem(access),
+    });
   try {
     const agent = new Agent({
       id: "mediabudgie-writer",

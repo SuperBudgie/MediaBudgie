@@ -23,17 +23,27 @@ await test("live Mastra tools discover authorized updates and creations", async 
   await content.createFolder("", "Private");
   const allowed = await content.create({ title: "Allowed", type: "article", body: "needle old" });
   const hidden = await content.create({
-    title: "Hidden", type: "article", folder: "Private", body: "needle secret",
+    title: "Hidden",
+    type: "article",
+    folder: "Private",
+    body: "needle secret",
   });
   const access = new AgentContentAccess(workspace, {
-    read: [], write: [allowed.id], createFolder: "",
+    read: [],
+    write: [allowed.id],
+    createFolder: "",
   });
   const filesystem = new MediaBudgieFilesystem(access);
   const mastra = new MastraWorkspace({ filesystem });
   t.after(() => mastra.destroy());
   const context = { workspace: mastra, requestContext: new RequestContext() };
   const tools = await createWorkspaceTools(mastra);
-  const grep = tools[WORKSPACE_TOOLS.FILESYSTEM.GREP] as { execute(input: { pattern: string; path: string }, executionContext: typeof context): Promise<unknown> };
+  const grep = tools[WORKSPACE_TOOLS.FILESYSTEM.GREP] as {
+    execute(
+      input: { pattern: string; path: string },
+      executionContext: typeof context,
+    ): Promise<unknown>;
+  };
   assert.ok(grep);
   assert.match(String(await readFileTool.execute!({ path: allowed.path }, context)), /needle old/);
   const listed = String(await listFilesTool.execute!({ path: ".", maxDepth: 4 }, context));
@@ -48,8 +58,14 @@ await test("live Mastra tools discover authorized updates and creations", async 
   assert.ok(await filesystem.exists(created.path));
   assert.equal(await filesystem.exists(hidden.path), false);
   assert.equal(await filesystem.exists("content/Private"), false);
-  assert.match(String(await grep.execute!({ pattern: "needle", path: "." }, context)), /needle new/);
-  assert.equal((await filesystem.stat(created.path)).size, Buffer.byteLength(String(await filesystem.readFile(created.path))));
+  assert.match(
+    String(await grep.execute!({ pattern: "needle", path: "." }, context)),
+    /needle new/,
+  );
+  assert.equal(
+    (await filesystem.stat(created.path)).size,
+    Buffer.byteLength(String(await filesystem.readFile(created.path))),
+  );
   assert.equal((await filesystem.walk("/")).length, 3);
 });
 
@@ -62,7 +78,14 @@ await test("live adapter denies host paths, hidden paths and native mutations", 
   const access = new AgentContentAccess(workspace, { read: [], write: [doc.id] });
   const filesystem = new MediaBudgieFilesystem(access);
   await fs.writeFile(path.join(root, ".env"), "SECRET");
-  for (const target of [".env", ".git/config", "../content/Allowed.md", path.join(root, doc.path), "C:\\secret", "//.git/config"]) {
+  for (const target of [
+    ".env",
+    ".git/config",
+    "../content/Allowed.md",
+    path.join(root, doc.path),
+    "C:\\secret",
+    "//.git/config",
+  ]) {
     assert.equal(await filesystem.exists(target), false);
     await assert.rejects(filesystem.readFile(target));
     await assert.rejects(filesystem.stat(target));
