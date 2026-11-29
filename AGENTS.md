@@ -10,7 +10,7 @@ Read README.md and docs/12-decisions.md before changing architecture. Consult th
 
 ## Coding and documentation standards
 
-Follow [docs/14-coding-standards.md](docs/14-coding-standards.md). Exported APIs and public service methods require valid TSDoc. Document contracts, invariants, side effects and failure conditions. Use clear names, named domain types, strict TypeScript and readable control flow. Run `npm run check:docs` and `npm test` before proposing a merge.
+Follow [docs/14-coding-standards.md](docs/14-coding-standards.md). Exported APIs and public service methods require valid TSDoc. Document contracts, invariants, side effects and failure conditions. Use clear names, named domain types, strict TypeScript and readable control flow. Run `npm ci` and `npm run check` before proposing a merge. Never change the dependency lockfile by hand.
 
 ## Engineering constraints
 
