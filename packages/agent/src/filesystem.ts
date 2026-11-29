@@ -1,4 +1,5 @@
 import path from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { FileNotFoundError } from "@mastra/core/workspace";
 import type {
@@ -16,6 +17,11 @@ interface VirtualEntry {
   type: "file" | "directory";
   content?: Buffer;
   createdAt: Date;
+}
+
+interface OperationView {
+  active: boolean;
+  entries?: Promise<Map<string, VirtualEntry>>;
 }
 
 const unavailable = () => new FileNotFoundError("Workspace path unavailable");
@@ -61,7 +67,8 @@ function descendants(entries: Map<string, VirtualEntry>, key: string): WalkEntry
 /**
  * Read-only live virtual filesystem for the Mastra Workspace interface.
  *
- * @remarks Every operation resolves granted identities through Core. No disk
+ * @remarks Each tool invocation resolves granted identities once through Core.
+ * Direct filesystem calls outside a tool invocation resolve independently. No disk
  * root, host path resolver, persistent index or shell capability is exposed.
  * The serialized Markdown is a validated view, not a byte-for-byte file copy.
  */
@@ -71,6 +78,7 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
   readonly provider = "mediabudgie";
   readonly readOnly = true;
   status: WorkspaceFilesystem["status"] = "running";
+  private readonly operation = new AsyncLocalStorage<OperationView>();
 
   /**
    * Creates an isolated filesystem view for one operator-authorized session.
@@ -79,7 +87,39 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
    */
   constructor(private readonly access: AgentContentAccess) {}
 
-  private async entries(): Promise<Map<string, VirtualEntry>> {
+  /**
+   * Runs one native tool against an isolated, lazily loaded authorized view.
+   *
+   * @remarks Concurrent calls have separate views. Discard the view on success
+   * or failure, including for asynchronous work inherited from this invocation.
+   * @typeParam T - Tool result type.
+   * @param execute - Native tool invocation.
+   * @returns Native tool result.
+   */
+  async withView<T>(execute: () => Promise<T>): Promise<T> {
+    const view: OperationView = { active: true };
+    return this.operation.run(view, async () => {
+      try {
+        return await execute();
+      } finally {
+        view.active = false;
+        delete view.entries;
+      }
+    });
+  }
+
+  private entries(): Promise<Map<string, VirtualEntry>> {
+    const view = this.operation.getStore();
+    if (!view) {
+      return this.loadEntries();
+    }
+    if (!view.active) {
+      throw new Error("Workspace operation ended");
+    }
+    return (view.entries ??= this.loadEntries());
+  }
+
+  private async loadEntries(): Promise<Map<string, VirtualEntry>> {
     const directory = (): VirtualEntry => ({ type: "directory", createdAt: new Date(0) });
     const entries = new Map<string, VirtualEntry>([["", directory()]]);
     try {
@@ -128,7 +168,7 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
     if (!entry.content) {
       throw unavailable();
     }
-    return options?.encoding ? entry.content.toString(options.encoding) : entry.content;
+    return options?.encoding ? entry.content.toString(options.encoding) : Buffer.from(entry.content);
   }
 
   /**
@@ -163,8 +203,8 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
       path: key,
       type: entry.type,
       size: entry.content?.length ?? 0,
-      createdAt: entry.createdAt,
-      modifiedAt: entry.createdAt,
+      createdAt: new Date(entry.createdAt),
+      modifiedAt: new Date(entry.createdAt),
       ...(entry.type === "file" ? { mimeType: "text/markdown" } : {}),
     };
   }
@@ -180,7 +220,11 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
     const key = virtualPath(input);
     const entries = descendants(await this.entries(), key);
     const maxDepth = options?.recursive ? (options.maxDepth ?? Infinity) : 1;
-    const extensions = options?.extension ? [options.extension].flat() : undefined;
+    const extensions = options?.extension
+      ? [options.extension].flat().map((extension) => {
+          return extension.startsWith(".") ? extension : "." + extension;
+        })
+      : undefined;
     return entries
       .filter((entry) => entry.path.split("/").length <= maxDepth)
       .filter(
