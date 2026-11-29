@@ -23,8 +23,7 @@ export interface AgentSnapshot {
 export async function createAgentSnapshot(access: AgentContentAccess): Promise<AgentSnapshot> {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-agent-"));
   try {
-    for (const entry of await access.list()) {
-      const doc = await access.read(entry.id);
+    for (const doc of await access.documents()) {
       const target = path.join(root, ...doc.path.split("/"));
       await fs.mkdir(path.dirname(target), { recursive: true });
       // Reconstruct validated Markdown, not symlinks or unrestricted file copies.

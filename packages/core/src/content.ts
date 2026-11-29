@@ -14,9 +14,12 @@ import {
 } from "./filesystem.js";
 import {
   contentTypeSchema,
+  documentIdentity,
   editMarkdown,
   newMarkdown,
   parseMarkdown,
+  parseMarkdownEnvelope,
+  propertiesSchema,
   type ContentType,
   type Properties,
 } from "./document.js";
@@ -111,14 +114,48 @@ export class ContentService {
     }
     const source = await readText(this.workspace.root, relative);
     const parsed = parseMarkdown(source);
+    return this.toDocument(relative, source, parsed.properties, parsed.body);
+  }
+
+  private toDocument(
+    relative: string,
+    source: string,
+    properties: Properties,
+    body: string,
+  ): Document {
     return {
-      id: parsed.properties.id,
+      id: properties.id,
       path: relative,
       title: titleFromFilename(path.posix.basename(relative)),
-      properties: parsed.properties,
-      body: parsed.body,
+      properties,
+      body,
       revision: revisionOf(source),
     };
+  }
+
+  private async *walk(directory = "content"): AsyncGenerator<{
+    kind: "folder" | "document";
+    path: string;
+  }> {
+    const entries = await fs.readdir(await safePath(this.workspace.root, directory), {
+      withFileTypes: true,
+    });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith(".")) {
+        continue;
+      }
+      const relative = directory + "/" + entry.name;
+      if (entry.isSymbolicLink()) {
+        throw new Error("Symlinks are not supported in content");
+      }
+      if (entry.isDirectory()) {
+        assertCanonicalFolder(relative);
+        yield { kind: "folder", path: relative };
+        yield* this.walk(relative);
+      } else if (entry.isFile() && entry.name.endsWith(".md")) {
+        yield { kind: "document", path: relative };
+      }
+    }
   }
 
   /**
@@ -130,40 +167,78 @@ export class ContentService {
   async tree(): Promise<TreeEntry[]> {
     const result: TreeEntry[] = [];
     const ids = new Set<string>();
-    const visit = async (directory: string) => {
-      const entries = await fs.readdir(await safePath(this.workspace.root, directory), {
-        withFileTypes: true,
-      });
-      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (entry.name.startsWith(".")) {
-          continue;
-        }
-        const relative = directory + "/" + entry.name;
-        if (entry.isSymbolicLink()) {
-          throw new Error("Symlinks are not supported in content");
-        }
-        if (entry.isDirectory()) {
-          result.push({ kind: "folder", path: relative, title: decodeName(entry.name) });
-          await visit(relative);
-        } else if (entry.isFile() && entry.name.endsWith(".md")) {
-          const doc = await this.readPath(relative);
-          if (ids.has(doc.id)) {
-            throw new Error("Duplicate document ID");
-          }
-          ids.add(doc.id);
-          result.push({
-            kind: "document",
-            id: doc.id,
-            path: doc.path,
-            title: doc.title,
-            type: doc.properties.type,
-            visibility: doc.properties.visibility,
-          });
-        }
+    for await (const entry of this.walk()) {
+      if (entry.kind === "folder") {
+        result.push({
+          kind: "folder",
+          path: entry.path,
+          title: decodeName(path.posix.basename(entry.path)),
+        });
+        continue;
       }
-    };
-    await visit("content");
+      const doc = await this.readPath(entry.path);
+      if (ids.has(doc.id)) {
+        throw new Error("Duplicate document ID");
+      }
+      ids.add(doc.id);
+      result.push({
+        kind: "document",
+        id: doc.id,
+        path: doc.path,
+        title: doc.title,
+        type: doc.properties.type,
+        visibility: doc.properties.visibility,
+      });
+    }
     return result;
+  }
+
+  /**
+   * Resolves explicitly granted identities in one filesystem traversal.
+   *
+   * @remarks Every navigable Markdown file is read at most once. Invalid YAML
+   * envelopes or missing identities are excluded; valid UUIDs are checked for
+   * duplication before full schema validation of granted documents. Unrelated
+   * schema errors do not block scoped access. Structural and I/O errors remain
+   * fatal. No persistent index or cached authorization is used.
+   * @param ids - Exact document UUIDs granted by the operator.
+   * @returns Validated documents in traversal order.
+   * @throws Error if any requested identity is missing, invalid or ambiguous.
+   */
+  async readScoped(ids: ReadonlySet<string>): Promise<Document[]> {
+    if (ids.size === 0) {
+      return [];
+    }
+    const found = new Set<string>();
+    const documents: Document[] = [];
+    for await (const entry of this.walk()) {
+      if (entry.kind !== "document") {
+        continue;
+      }
+      const source = await readText(this.workspace.root, entry.path);
+      let envelope: ReturnType<typeof parseMarkdownEnvelope>;
+      try {
+        envelope = parseMarkdownEnvelope(source);
+      } catch {
+        // Without a valid YAML envelope there is no trustworthy identity.
+        // A requested document that cannot be resolved will fail closed below.
+        continue;
+      }
+      const id = documentIdentity(envelope.metadata);
+      if (id === undefined || !ids.has(id)) {
+        continue;
+      }
+      if (found.has(id)) {
+        throw new Error("Duplicate granted document ID");
+      }
+      found.add(id);
+      const properties = propertiesSchema.parse(envelope.metadata);
+      documents.push(this.toDocument(entry.path, source, properties, envelope.body));
+    }
+    if (found.size !== ids.size) {
+      throw new Error("Granted document unavailable");
+    }
+    return documents;
   }
 
   /**
@@ -244,7 +319,7 @@ export class ContentService {
    */
   async update(id: string, input: UpdateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
-      const doc = await this.read(id);
+      const doc = input.agent ? (await this.readScoped(new Set([id])))[0]! : await this.read(id);
       if (doc.revision !== input.revision) {
         throw new Error("Revision conflict");
       }

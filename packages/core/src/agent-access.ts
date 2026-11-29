@@ -62,12 +62,24 @@ export class AgentContentAccess {
    * @returns Granted document entries.
    */
   async list(): Promise<GrantedDocument[]> {
-    if (this.readable.size === 0) {
-      return [];
-    }
-    return (await this.content.tree()).filter(
-      (entry): entry is GrantedDocument => entry.kind === "document" && this.readable.has(entry.id),
-    );
+    return (await this.documents()).map((doc) => ({
+      kind: "document",
+      id: doc.id,
+      path: doc.path,
+      title: doc.title,
+      type: doc.properties.type,
+      visibility: doc.properties.visibility,
+    }));
+  }
+
+  /**
+   * Loads granted documents in one scoped scan for snapshot creation.
+   *
+   * @returns Validated documents and revisions, without ungranted content.
+   * @throws Error if a granted identity cannot be resolved uniquely.
+   */
+  async documents(): Promise<Document[]> {
+    return this.content.readScoped(this.readable);
   }
 
   /**
@@ -81,7 +93,7 @@ export class AgentContentAccess {
     if (!this.readable.has(id)) {
       throw new Error("Document unavailable");
     }
-    return this.content.read(id);
+    return (await this.content.readScoped(new Set([id])))[0]!;
   }
 
   /**

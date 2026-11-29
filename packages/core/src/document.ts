@@ -55,13 +55,15 @@ export const propertiesSchema = z
 export type Properties = z.infer<typeof propertiesSchema>;
 
 /**
- * Parses Markdown with required YAML frontmatter.
+ * Parses the YAML envelope without validating the document schema.
  *
+ * @remarks Scoped identity discovery can detect a duplicate UUID even when
+ * another property fails the full schema.
  * @param source - Complete file contents.
- * @returns Validated metadata, mutable YAML, exact prefix and body.
- * @throws Error if the frontmatter is missing or invalid.
+ * @returns Raw metadata, mutable YAML, exact prefix and body.
+ * @throws Error if the frontmatter is missing or syntactically invalid.
  */
-export function parseMarkdown(source: string) {
+export function parseMarkdownEnvelope(source: string) {
   const match = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|(?![\s\S]))/m.exec(source);
   if (!match || match.index !== 0) {
     throw new Error("Missing YAML frontmatter");
@@ -70,8 +72,34 @@ export function parseMarkdown(source: string) {
   if (yaml.errors.length) {
     throw new Error("Invalid YAML frontmatter");
   }
-  const properties = propertiesSchema.parse(yaml.toJS({ maxAliasCount: 0 }));
-  return { properties, yaml, prefix: match[0], body: source.slice(match[0].length) };
+  const metadata: unknown = yaml.toJS({ maxAliasCount: 0 });
+  return { metadata, yaml, prefix: match[0], body: source.slice(match[0].length) };
+}
+
+/**
+ * Extracts a valid UUID from parsed frontmatter without validating other fields.
+ *
+ * @param metadata - Raw YAML metadata.
+ * @returns UUID or undefined when the document has no recognizable identity.
+ */
+export function documentIdentity(metadata: unknown): string | undefined {
+  if (metadata === null || typeof metadata !== "object" || !Object.hasOwn(metadata, "id")) {
+    return undefined;
+  }
+  const result = z.string().uuid().safeParse((metadata as { id?: unknown }).id);
+  return result.success ? result.data : undefined;
+}
+
+/**
+ * Parses Markdown with required YAML frontmatter.
+ *
+ * @param source - Complete file contents.
+ * @returns Validated metadata, mutable YAML, exact prefix and body.
+ * @throws Error if the frontmatter is missing or invalid.
+ */
+export function parseMarkdown(source: string) {
+  const { metadata, ...envelope } = parseMarkdownEnvelope(source);
+  return { ...envelope, properties: propertiesSchema.parse(metadata) };
 }
 
 /**

@@ -31,3 +31,9 @@ Replace the temporary snapshot with a fully reviewed permission-aware WorkspaceF
 Tests in this milestone exercise the actual Mastra filesystem, shared grants, native provider write denial and domain access without live model credentials. A real model task, provider switching, controller sessions, custom filesystem implementation and OS sandbox are not yet validated.
 
 References: [Mastra agents](https://mastra.ai/docs/agents/overview), [Workspace filesystem](https://mastra.ai/docs/sandbox/filesystem), [LocalFilesystem](https://mastra.ai/reference/workspace/local-filesystem).
+
+## Scoped document discovery
+
+A snapshot resolves all granted UUIDs in one traversal of navigable Markdown files, reading and parsing each YAML envelope at most once. It validates the full document schema only for granted identities, and reuses those parsed documents to populate the snapshot. Zero grants require no scan. There is no persistent index. Live reads and writes independently resolve the relevant UUID to avoid stale authorization after external edits.
+
+Malformed YAML or a missing/invalid UUID does not identify an accessible document; unrelated malformed documents are excluded, while any requested identity that is missing or invalid fails closed. A valid YAML envelope with a recognizable UUID participates in duplicate detection even when its other metadata fails validation. Duplicates of requested UUIDs reject the entire scoped operation, never select an arbitrary file. Unrelated duplicate identities do not block scoped access; trusted tree/validate commands remain strict about all navigable documents. A syntactically invalid YAML envelope cannot reliably establish an identity. Structural errors, symlinks and I/O failures remain fatal; the trusted operator must repair the workspace. Tool errors must not expose unrelated filenames or contents. This is a bounded application-level check, not race-free isolation from hostile external filesystem writers.

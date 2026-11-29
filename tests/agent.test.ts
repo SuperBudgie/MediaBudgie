@@ -58,3 +58,74 @@ await test("embedded domain access enforces write grants and private creation", 
     /provider\/model/,
   );
 });
+
+// The startup path must not regress to one full traversal per document.
+await test("snapshot uses one scoped scan for multiple grants", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-scan-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "Test");
+  const content = new ContentService(workspace);
+  const documents = [];
+  for (let i = 0; i < 8; i++) {
+    documents.push(await content.create({ title: "Document " + i, type: "article" }));
+  }
+  const grants = documents.slice(0, 5).map((doc) => doc.id);
+  const access = new AgentContentAccess(workspace, { read: grants, write: [] });
+  const scan = t.mock.method(ContentService.prototype, "readScoped");
+  const tree = t.mock.method(ContentService.prototype, "tree");
+  const read = t.mock.method(ContentService.prototype, "read");
+  const snapshot = await createAgentSnapshot(access);
+  try {
+    assert.equal(scan.mock.callCount(), 1);
+    assert.equal(tree.mock.callCount(), 0);
+    assert.equal(read.mock.callCount(), 0);
+    for (const doc of documents.slice(0, 5)) {
+      await snapshot.filesystem.readFile(doc.path);
+    }
+    await assert.rejects(snapshot.filesystem.readFile(documents[5]!.path));
+  } finally {
+    await snapshot.dispose();
+  }
+});
+
+await test("unrelated malformed Markdown does not block scoped reads or updates", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-invalid-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "Test");
+  const content = new ContentService(workspace);
+  const doc = await content.create({ title: "Allowed", type: "article", body: "old" });
+  const unrelated = await content.create({ title: "Unrelated", type: "article" });
+  await fs.writeFile(path.join(root, unrelated.path), "---\ninvalid: [\n---\n");
+  await assert.rejects(content.tree());
+  const access = new AgentContentAccess(workspace, { read: [], write: [doc.id] });
+  const snapshot = await createAgentSnapshot(access);
+  try {
+    assert.equal((await access.list()).length, 1);
+    assert.equal((await access.read(doc.id)).body, "old");
+    assert.equal((await access.update(doc.id, doc.revision, "new")).body, "new");
+    await assert.rejects(snapshot.filesystem.readFile(unrelated.path));
+  } finally {
+    await snapshot.dispose();
+  }
+  const missing = new AgentContentAccess(workspace, { read: [unrelated.id], write: [] });
+  await assert.rejects(createAgentSnapshot(missing), /Granted document unavailable/);
+});
+
+await test("scoped identity checks reject duplicates even with invalid metadata", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-duplicate-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const workspace = await Workspace.create(root, "Test");
+  const content = new ContentService(workspace);
+  const doc = await content.create({ title: "Allowed", type: "article" });
+  const source = await fs.readFile(path.join(root, doc.path), "utf8");
+  const duplicate = path.join(root, "content", "ZZ Duplicate.md");
+  const access = new AgentContentAccess(workspace, { read: [], write: [doc.id] });
+  await fs.writeFile(duplicate, source);
+  await assert.rejects(createAgentSnapshot(access), /Duplicate granted document ID/);
+  await fs.writeFile(duplicate, source.replace("type: article", "type: invalid"));
+  await assert.rejects(createAgentSnapshot(access), /Duplicate granted document ID/);
+  await assert.rejects(access.update(doc.id, doc.revision, "denied"));
+  await fs.unlink(duplicate);
+  await fs.writeFile(path.join(root, doc.path), source.replace("type: article", "type: invalid"));
+  await assert.rejects(createAgentSnapshot(access));
+});
