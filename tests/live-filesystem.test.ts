@@ -7,7 +7,8 @@ import {
   Workspace as MastraWorkspace,
   readFileTool,
   listFilesTool,
-  grepTool,
+  createWorkspaceTools,
+  WORKSPACE_TOOLS,
   type WorkspaceFilesystem,
 } from "@mastra/core/workspace";
 import { RequestContext } from "@mastra/core/request-context";
@@ -31,11 +32,14 @@ await test("live Mastra tools discover authorized updates and creations", async 
   const mastra = new MastraWorkspace({ filesystem });
   t.after(() => mastra.destroy());
   const context = { workspace: mastra, requestContext: new RequestContext() };
+  const tools = await createWorkspaceTools(mastra);
+  const grep = tools[WORKSPACE_TOOLS.FILESYSTEM.GREP] as { execute(input: { pattern: string; path: string }, context: typeof context): Promise<unknown> };
+  assert.ok(grep);
   assert.match(String(await readFileTool.execute!({ path: allowed.path }, context)), /needle old/);
   const listed = String(await listFilesTool.execute!({ path: ".", maxDepth: 4 }, context));
   assert.match(listed, /Allowed.md/);
   assert.doesNotMatch(listed, /Hidden|Private/);
-  const search = String(await grepTool.execute!({ pattern: "needle", path: "." }, context));
+  const search = String(await grep.execute!({ pattern: "needle", path: "." }, context));
   assert.match(search, /needle old/);
   assert.doesNotMatch(search, /needle secret|Hidden/);
   await access.update(allowed.id, allowed.revision, "needle updated");
@@ -44,7 +48,7 @@ await test("live Mastra tools discover authorized updates and creations", async 
   assert.ok(await filesystem.exists(created.path));
   assert.equal(await filesystem.exists(hidden.path), false);
   assert.equal(await filesystem.exists("content/Private"), false);
-  assert.match(String(await grepTool.execute!({ pattern: "needle", path: "." }, context)), /needle new/);
+  assert.match(String(await grep.execute!({ pattern: "needle", path: "." }, context)), /needle new/);
   assert.equal((await filesystem.stat(created.path)).size, Buffer.byteLength(String(await filesystem.readFile(created.path))));
   assert.equal((await filesystem.walk("/")).length, 3);
 });

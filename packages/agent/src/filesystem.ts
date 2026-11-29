@@ -69,6 +69,7 @@ export class MediaBudgieFilesystem implements WorkspaceFilesystem {
   readonly name = "MediaBudgie authorized content";
   readonly provider = "mediabudgie";
   readonly readOnly = true;
+  status: WorkspaceFilesystem["status"] = "running";
 
   /**
    * Creates an isolated filesystem view for one operator-authorized session.
