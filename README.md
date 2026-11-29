@@ -23,6 +23,21 @@ This repository currently contains the v0.1 design baseline, not an implemented 
 | [11 — Roadmap and testing](docs/11-roadmap-testing.md) | Development sequence and acceptance criteria |
 | [12 — Design decisions](docs/12-decisions.md) | Confirmed requirements, proposals and open questions |
 
+## Headless CLI and MCP (in development)
+
+Node.js 22+ is required.
+
+```bash
+npm install
+npm run build
+npm test
+npm run cli -- --help
+npm run cli -- init ./my-blog --name "My Blog"
+npm run cli -- --workspace ./my-blog tree
+```
+
+See [CLI and MCP implementation](docs/13-cli-mcp-implementation.md) for commands, scoped agent grants, MCP configuration and current limitations.
+
 ## Development language
 
 English is the official project language, including design documents, source identifiers, comments, commit messages, issues, pull requests, SDK documentation and default interface strings. This does not restrict user content: Unicode, internationalization and localized interfaces are core requirements.

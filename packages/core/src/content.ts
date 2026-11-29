@@ -1,0 +1,121 @@
+import * as fs from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { Workspace } from "./workspace.js";
+import { encodeName, decodeName, documentFilename, titleFromFilename } from "./filename.js";
+import { atomicWrite, assertAvailable, readText, revisionOf, safePath, withWriteLock } from "./filesystem.js";
+import { contentTypeSchema, editMarkdown, newMarkdown, parseMarkdown, type ContentType, type Properties } from "./document.js";
+import { assertNoNewLocalReferences, validateReferences } from "./references.js";
+
+export interface Document {
+  id: string;
+  path: string;
+  title: string;
+  properties: Properties;
+  body: string;
+  revision: string;
+}
+export type TreeEntry = { kind: "folder"; path: string; title: string } | { kind: "document"; path: string; title: string; id: string; type: ContentType; visibility: "private" | "public" };
+
+export class ContentService {
+  constructor(public readonly workspace: Workspace) {}
+
+  private async readPath(relative: string): Promise<Document> {
+    if (!relative.startsWith("content/") || !relative.endsWith(".md") || relative.split("/").some(p => p.startsWith("."))) throw new Error("Invalid document path");
+    const source = await readText(this.workspace.root, relative);
+    const parsed = parseMarkdown(source);
+    return { id: parsed.properties.id, path: relative, title: titleFromFilename(path.posix.basename(relative)),
+      properties: parsed.properties, body: parsed.body, revision: revisionOf(source) };
+  }
+
+  async tree(): Promise<TreeEntry[]> {
+    const result: TreeEntry[] = [];
+    const ids = new Set<string>();
+    const visit = async (directory: string) => {
+      const entries = await fs.readdir(await safePath(this.workspace.root, directory), { withFileTypes: true });
+      for (const entry of entries.sort((a,b) => a.name.localeCompare(b.name))) {
+        if (entry.name.startsWith(".")) continue;
+        const relative = directory + "/" + entry.name;
+        if (entry.isSymbolicLink()) throw new Error("Symlinks are not supported in content");
+        if (entry.isDirectory()) {
+          result.push({ kind: "folder", path: relative, title: decodeName(entry.name) });
+          await visit(relative);
+        } else if (entry.isFile() && entry.name.endsWith(".md")) {
+          const doc = await this.readPath(relative);
+          if (ids.has(doc.id)) throw new Error("Duplicate document ID");
+          ids.add(doc.id);
+          result.push({ kind: "document", id: doc.id, path: doc.path, title: doc.title, type: doc.properties.type, visibility: doc.properties.visibility });
+        }
+      }
+    };
+    await visit("content");
+    return result;
+  }
+
+  async read(id: string): Promise<Document> {
+    const entry = (await this.tree()).find(e => e.kind === "document" && e.id === id);
+    if (!entry) throw new Error("Document not found");
+    return this.readPath(entry.path);
+  }
+
+  async createFolder(parent: string, title: string): Promise<string> {
+    return withWriteLock(this.workspace.root, async () => {
+      const directory = parent ? "content/" + parent : "content";
+      const name = encodeName(title);
+      const parentPath = await safePath(this.workspace.root, directory);
+      await assertAvailable(parentPath, name);
+      const relative = directory + "/" + name;
+      await fs.mkdir(await safePath(this.workspace.root, relative, true));
+      await atomicWrite(this.workspace.root, relative + "/.folder.yaml", "{}\n");
+      return relative;
+    });
+  }
+
+  async create(input: { title: string; type: ContentType; folder?: string; body?: string; agent?: boolean }): Promise<Document> {
+    return withWriteLock(this.workspace.root, async () => {
+      const directory = input.folder ? "content/" + input.folder : "content";
+      const name = documentFilename(input.title);
+      const parent = await safePath(this.workspace.root, directory);
+      await assertAvailable(parent, name);
+      const relative = directory + "/" + name;
+      const properties: Properties = { id: randomUUID(), type: contentTypeSchema.parse(input.type), visibility: "private", created_at: new Date().toISOString() };
+      const body = input.body ?? "";
+      if (input.agent) assertNoNewLocalReferences(relative, "", body);
+      await validateReferences(this.workspace.root, relative, body, properties);
+      await atomicWrite(this.workspace.root, relative, newMarkdown(properties, body));
+      return this.readPath(relative);
+    });
+  }
+
+  async update(id: string, input: { revision: string; body?: string; properties?: Record<string, unknown>; agent?: boolean }): Promise<Document> {
+    return withWriteLock(this.workspace.root, async () => {
+      const doc = await this.read(id);
+      if (doc.revision !== input.revision) throw new Error("Revision conflict");
+      const patch = { ...input.properties };
+      if (input.agent && Object.keys(patch).length) throw new Error("Agent grant permits body edits only");
+      if (patch.visibility === "public" && !doc.properties.published_at && !patch.published_at) patch.published_at = new Date().toISOString();
+      const source = await readText(this.workspace.root, doc.path);
+      if (revisionOf(source) !== input.revision) throw new Error("Revision conflict");
+      const updated = editMarkdown(source, input.body, patch);
+      const parsed = parseMarkdown(updated);
+      if (input.agent) {
+        // Never resolve an ungranted newly supplied local path as an existence oracle.
+        assertNoNewLocalReferences(doc.path, doc.body, parsed.body);
+      } else {
+        await validateReferences(this.workspace.root, doc.path, parsed.body, parsed.properties);
+      }
+      await atomicWrite(this.workspace.root, doc.path, updated, input.revision);
+      return this.readPath(doc.path);
+    });
+  }
+
+  async validate(): Promise<{ documents: number; libraries: number }> {
+    const tree = await this.tree();
+    const documents = tree.filter((e): e is Extract<TreeEntry, {kind:"document"}> => e.kind === "document");
+    for (const entry of documents) {
+      const doc = await this.readPath(entry.path);
+      await validateReferences(this.workspace.root, doc.path, doc.body, doc.properties);
+    }
+    return { documents: documents.length, libraries: (await this.workspace.libraries()).length };
+  }
+}
