@@ -123,7 +123,8 @@ await test("agent CLI flags preserve snapshot default and explicit mode selectio
   ];
   for (const { flags, live, edit } of cases) {
     const program = createProgram();
-    const run = program.commands.find((command) => command.name() === "agent")!
+    const run = program.commands
+      .find((command) => command.name() === "agent")!
       .commands.find((command) => command.name() === "run")!;
     let invoked = false;
     run.action(() => {
@@ -132,7 +133,9 @@ await test("agent CLI flags preserve snapshot default and explicit mode selectio
       assert.equal(options.liveFilesystem, live);
       assert.equal(options.nativeEdit ?? false, edit);
     });
-    await program.parseAsync(["agent", "run", "task", "--model", "openai/gpt-4.1-mini", ...flags], { from: "user" });
+    await program.parseAsync(["agent", "run", "task", "--model", "openai/gpt-4.1-mini", ...flags], {
+      from: "user",
+    });
     assert.ok(invoked);
   }
 });

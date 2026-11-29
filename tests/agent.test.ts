@@ -220,10 +220,17 @@ await test("agent runtime defaults to a snapshot and requires explicit live edit
     throw new Error("Stop before model execution");
   });
 
-  for (const flags of [{ liveFilesystem: undefined }, { liveFilesystem: false }, { liveFilesystem: true },
-    { liveFilesystem: true, nativeEdit: true }]) {
+  for (const flags of [
+    { liveFilesystem: undefined },
+    { liveFilesystem: false },
+    { liveFilesystem: true },
+    { liveFilesystem: true, nativeEdit: true },
+  ]) {
     scan.mock.resetCalls();
-    await assert.rejects(runAgent(workspace, { ...options, ...flags }), /Stop before model execution/);
+    await assert.rejects(
+      runAgent(workspace, { ...options, ...flags }),
+      /Stop before model execution/,
+    );
     assert.equal(scan.mock.callCount(), flags.liveFilesystem ? 0 : 1);
   }
   assert.equal(generate.mock.callCount(), 4);
