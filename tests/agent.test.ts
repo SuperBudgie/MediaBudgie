@@ -148,7 +148,10 @@ await test("YAML aliases cannot hide a duplicate granted identity", async (t) =>
   await fs.writeFile(duplicate, invalid);
   await assert.rejects(createAgentSnapshot(access), /Duplicate granted document ID/);
   await assert.rejects(access.read(doc.id), /Duplicate granted document ID/);
-  await assert.rejects(access.update(doc.id, doc.revision, "denied"), /Duplicate granted document ID/);
+  await assert.rejects(
+    access.update(doc.id, doc.revision, "denied"),
+    /Duplicate granted document ID/,
+  );
   assert.equal(await fs.readFile(original, "utf8"), source);
 
   // The result must be independent of which duplicate sorts first.
