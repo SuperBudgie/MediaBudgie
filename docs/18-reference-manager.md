@@ -26,6 +26,6 @@ The plan contains proposed relocations and complete changed document sources, st
 
 ## Next gate
 
-Implement a recoverable transaction manager before applying a plan. Recompute and validate the plan under the write lock, including all affected sources, source/destination existence, canonical paths, permissions, collisions, external changes, and references. Handle journals, rollback/resume and crash recovery. Theme/layout/CSS/configuration reference discovery is not implemented; actual moves must not assume those dependencies are safe. Unknown or dynamic references require an explicit convention or fail-closed policy. No SEO redirects.
+The existing-document replacement journal in [19 — Recoverable transactions](19-transactions.md) is the first transaction primitive. It does not apply relocation plans. Extend it to recoverable file creation/removal before applying a plan. Recompute and validate the plan under the write lock, including all affected sources, source/destination existence, canonical paths, permissions, collisions, external changes, and references. Handle journals, rollback/resume and crash recovery. Theme/layout/CSS/configuration reference discovery is not implemented; actual moves must not assume those dependencies are safe. Unknown or dynamic references require an explicit convention or fail-closed policy. No SEO redirects.
 
-Tests are provider-free and exercise source rewriting and read-only plans. There is no publishing, remote storage migration or multi-file transaction in this milestone.
+Tests are provider-free and exercise source rewriting and read-only plans. There is no publishing, remote storage migration or relocation transaction in this milestone.

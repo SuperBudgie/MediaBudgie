@@ -48,6 +48,10 @@ See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent
 
 See [Reference Manager](docs/18-reference-manager.md) for trusted backlinks and read-only relocation plans.
 
+## Recoverable transactions
+
+See [Recoverable transactions](docs/19-transactions.md) for the Core replacement journal and trusted CLI recovery commands.
+
 ## Development language
 
 English is the official project language, including design documents, source identifiers, comments, commit messages, issues, pull requests, SDK documentation and default interface strings. This does not restrict user content: Unicode, internationalization and localized interfaces are core requirements.

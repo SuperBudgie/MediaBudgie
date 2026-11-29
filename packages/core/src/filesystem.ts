@@ -120,6 +120,28 @@ export async function readText(root: string, relative: string): Promise<string> 
   }
 }
 
+/** Private recovery journal; matches the workspace's existing runtime ignore pattern. */
+export const transactionJournalPath = ".mediabudgie-transaction.tmp";
+
+/**
+ * Checks for a pending transaction, including invalid or unsafe journal entries.
+ *
+ * @param root - Canonical workspace root.
+ * @returns Whether a recovery journal exists.
+ * @throws Error if the directory cannot be inspected.
+ */
+export async function hasPendingTransaction(root: string): Promise<boolean> {
+  try {
+    await fs.lstat(path.join(root, transactionJournalPath));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return false;
+    }
+    throw error;
+  }
+}
+
 // Serialize cooperating writers with a workspace lock. A stale lock is never
 // automatically stolen: the operator must verify no writer is active.
 /**
@@ -129,10 +151,15 @@ export async function readText(root: string, relative: string): Promise<string> 
  * @typeParam T - Protected operation result type.
  * @param root - Trusted workspace root.
  * @param task - Operation to run while holding the lock.
+ * @param recovery - Bypass the pending-journal guard only for trusted recovery.
  * @returns The operation result.
  * @throws Error if locking or the task fails.
  */
-export async function withWriteLock<T>(root: string, task: () => Promise<T>): Promise<T> {
+export async function withWriteLock<T>(
+  root: string,
+  task: () => Promise<T>,
+  recovery = false,
+): Promise<T> {
   const lock = path.join(root, ".mediabudgie-write.lock");
   const handle = await fs.open(lock, "wx", 0o600).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "EEXIST") {
@@ -142,6 +169,9 @@ export async function withWriteLock<T>(root: string, task: () => Promise<T>): Pr
   });
   try {
     await handle.writeFile(String(process.pid));
+    if (!recovery && (await hasPendingTransaction(root))) {
+      throw new Error("Workspace requires transaction recovery");
+    }
     return await task();
   } finally {
     await handle.close();
