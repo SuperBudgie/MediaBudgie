@@ -35,7 +35,12 @@ async function fixture() {
       source: editMarkdown(source, "New " + title),
     });
   }
-  return { root, workspace, content, replacements, originals,
+  return {
+    root,
+    workspace,
+    content,
+    replacements,
+    originals,
     manager: new TransactionManager(workspace),
     cleanup: () => fs.rm(root, { recursive: true, force: true }),
   };
@@ -82,8 +87,11 @@ function interrupted(f: Fixture, mode: "fail" | "crash-first" | "crash-second" |
       process.exitCode = 1;
     }
   `;
-  return spawnSync(process.execPath, ["--input-type=module", "-e", script, f.root,
-    JSON.stringify(f.replacements), mode], { encoding: "utf8", timeout: 30000 });
+  return spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", script, f.root, JSON.stringify(f.replacements), mode],
+    { encoding: "utf8", timeout: 30000 },
+  );
 }
 
 async function releaseDeadProcessLock(f: Fixture) {
@@ -99,14 +107,19 @@ await test("document transactions commit validated replacements and remove the j
   for (const replacement of f.replacements) {
     const source = await fs.readFile(path.join(f.root, replacement.path), "utf8");
     assert.equal(source, replacement.source);
-    assert.equal(parseMarkdown(source).properties.id,
-      parseMarkdown(f.originals.get(replacement.path)!).properties.id);
+    assert.equal(
+      parseMarkdown(source).properties.id,
+      parseMarkdown(f.originals.get(replacement.path)!).properties.id,
+    );
   }
   assert.deepEqual(await f.manager.status(), { pending: false, locked: false });
   assert.equal(await f.manager.recover(), null);
-  const noOp = await f.manager.replaceDocuments(f.replacements.map((replacement) => ({
-    ...replacement, expectedRevision: revisionOf(replacement.source),
-  })));
+  const noOp = await f.manager.replaceDocuments(
+    f.replacements.map((replacement) => ({
+      ...replacement,
+      expectedRevision: revisionOf(replacement.source),
+    })),
+  );
   assert.equal(noOp.documents, 0);
   assert.deepEqual(await f.manager.status(), { pending: false, locked: false });
 });
@@ -115,11 +128,34 @@ await test("transaction preflight rejects stale revisions and invalid replacemen
   const f = await fixture();
   t.after(f.cleanup);
   const [first, second] = f.replacements;
-  await assert.rejects(f.manager.replaceDocuments([first!, { ...second!, expectedRevision: "0".repeat(64) }]), /revision conflict/);
-  await assert.rejects(f.manager.replaceDocuments([first!, { ...first! }]), /Duplicate transaction path/);
+  await assert.rejects(
+    f.manager.replaceDocuments([first!, { ...second!, expectedRevision: "0".repeat(64) }]),
+    /revision conflict/,
+  );
+  await assert.rejects(
+    f.manager.replaceDocuments([first!, { ...first! }]),
+    /Duplicate transaction path/,
+  );
   await assert.rejects(f.manager.replaceDocuments([first!, { ...second!, path: ".env" }]));
-  await assert.rejects(f.manager.replaceDocuments([first!, { ...second!, source: second!.source.replace("visibility: private", "visibility: public\npublished_at: 2026-11-29T09:00:00Z") }]), /publication metadata/);
-  await assert.rejects(f.manager.replaceDocuments([first!, { ...second!, source: editMarkdown(second!.source, "[missing](Missing.md)") }]));
+  await assert.rejects(
+    f.manager.replaceDocuments([
+      first!,
+      {
+        ...second!,
+        source: second!.source.replace(
+          "visibility: private",
+          "visibility: public\npublished_at: 2026-11-29T09:00:00Z",
+        ),
+      },
+    ]),
+    /publication metadata/,
+  );
+  await assert.rejects(
+    f.manager.replaceDocuments([
+      first!,
+      { ...second!, source: editMarkdown(second!.source, "[missing](Missing.md)") },
+    ]),
+  );
   await assertOriginals(f);
   assert.deepEqual(await f.manager.status(), { pending: false, locked: false });
 });
@@ -140,11 +176,20 @@ await test("process interruption retains a recoverable journal and blocks ordina
   const child = interrupted(f, "crash-first");
   assert.equal(child.status, 73, child.stderr);
   assert.deepEqual(await f.manager.status(), { pending: true, locked: true });
-  assert.equal(await fs.readFile(path.join(f.root, f.replacements[0]!.path), "utf8"), f.replacements[0]!.source);
-  assert.equal(await fs.readFile(path.join(f.root, f.replacements[1]!.path), "utf8"), f.originals.get(f.replacements[1]!.path));
+  assert.equal(
+    await fs.readFile(path.join(f.root, f.replacements[0]!.path), "utf8"),
+    f.replacements[0]!.source,
+  );
+  assert.equal(
+    await fs.readFile(path.join(f.root, f.replacements[1]!.path), "utf8"),
+    f.originals.get(f.replacements[1]!.path),
+  );
   await assert.rejects(f.manager.recover(), /locked/);
   await releaseDeadProcessLock(f);
-  await assert.rejects(f.content.create({ title: "Blocked", type: "note" }), /requires transaction recovery/);
+  await assert.rejects(
+    f.content.create({ title: "Blocked", type: "note" }),
+    /requires transaction recovery/,
+  );
   await assert.rejects(f.manager.replaceDocuments(f.replacements), /requires transaction recovery/);
   const recovered = await f.manager.recover();
   assert.equal(recovered?.documents, 2);
@@ -178,8 +223,14 @@ await test("recovery rejects changed files and corrupt journals before making an
   const saved = await fs.readFile(journal, "utf8");
   await fs.writeFile(journal, "{}");
   await assert.rejects(f.manager.recover());
-  await assert.rejects(f.content.create({ title: "Blocked", type: "note" }), /requires transaction recovery/);
-  assert.equal(await fs.readFile(path.join(f.root, f.replacements[0]!.path), "utf8"), f.replacements[0]!.source);
+  await assert.rejects(
+    f.content.create({ title: "Blocked", type: "note" }),
+    /requires transaction recovery/,
+  );
+  assert.equal(
+    await fs.readFile(path.join(f.root, f.replacements[0]!.path), "utf8"),
+    f.replacements[0]!.source,
+  );
   await fs.writeFile(journal, saved);
   const first = f.replacements[0]!;
   const second = f.replacements[1]!;

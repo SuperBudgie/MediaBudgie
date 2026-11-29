@@ -194,7 +194,9 @@ function registerReferenceCommands(program: Command): void {
 }
 
 function registerTransactionCommands(program: Command): void {
-  const transaction = program.command("transaction").description("Inspect or recover interrupted document transactions");
+  const transaction = program
+    .command("transaction")
+    .description("Inspect or recover interrupted document transactions");
   transaction
     .command("status")
     .description("Report pending journal and write lock presence")

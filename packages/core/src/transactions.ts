@@ -19,18 +19,22 @@ import { assertReferenceTarget, validateReferences } from "./references.js";
 import type { Workspace } from "./workspace.js";
 
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const entrySchema = z.object({
-  path: z.string(),
-  before: z.string(),
-  after: z.string(),
-  beforeRevision: revisionSchema,
-  afterRevision: revisionSchema,
-}).strict();
-const journalSchema = z.object({
-  version: z.literal(1),
-  id: z.string().uuid(),
-  entries: z.array(entrySchema).min(1),
-}).strict();
+const entrySchema = z
+  .object({
+    path: z.string(),
+    before: z.string(),
+    after: z.string(),
+    beforeRevision: revisionSchema,
+    afterRevision: revisionSchema,
+  })
+  .strict();
+const journalSchema = z
+  .object({
+    version: z.literal(1),
+    id: z.string().uuid(),
+    entries: z.array(entrySchema).min(1),
+  })
+  .strict();
 
 type Journal = z.infer<typeof journalSchema>;
 type JournalEntry = z.infer<typeof entrySchema>;
@@ -67,8 +71,12 @@ function assertReplacement(before: string, after: string): void {
   }
   const original = parseMarkdown(before).properties;
   const proposed = parseMarkdown(after).properties;
-  if (original.id !== proposed.id || original.created_at !== proposed.created_at ||
-      original.visibility !== proposed.visibility || original.published_at !== proposed.published_at) {
+  if (
+    original.id !== proposed.id ||
+    original.created_at !== proposed.created_at ||
+    original.visibility !== proposed.visibility ||
+    original.published_at !== proposed.published_at
+  ) {
     throw new Error("Transaction cannot change identity or publication metadata");
   }
 }
@@ -78,9 +86,12 @@ function validateJournal(journal: Journal): void {
   for (const entry of journal.entries) {
     assertDocumentPath(entry.path);
     const key = portableKey(entry.path);
-    if (paths.has(key) || entry.beforeRevision === entry.afterRevision ||
-        revisionOf(entry.before) !== entry.beforeRevision ||
-        revisionOf(entry.after) !== entry.afterRevision) {
+    if (
+      paths.has(key) ||
+      entry.beforeRevision === entry.afterRevision ||
+      revisionOf(entry.before) !== entry.beforeRevision ||
+      revisionOf(entry.after) !== entry.afterRevision
+    ) {
       throw new Error("Invalid transaction journal");
     }
     paths.add(key);
@@ -277,7 +288,9 @@ export class TransactionManager {
         try {
           await rollbackJournal(root, journal);
         } catch (rollbackError) {
-          throw new AggregateError([error, rollbackError], "Transaction failed; recovery required");
+          throw new AggregateError([error, rollbackError], "Transaction failed; recovery required", {
+            cause: error,
+          });
         }
         throw error;
       }
@@ -296,13 +309,17 @@ export class TransactionManager {
    */
   async recover(): Promise<TransactionResult | null> {
     const root = this.workspace.root;
-    return withWriteLock(root, async () => {
-      if (!(await hasPendingTransaction(root))) {
-        return null;
-      }
-      const journal = await readJournal(root);
-      await rollbackJournal(root, journal);
-      return { id: journal.id, documents: journal.entries.length };
-    }, true);
+    return withWriteLock(
+      root,
+      async () => {
+        if (!(await hasPendingTransaction(root))) {
+          return null;
+        }
+        const journal = await readJournal(root);
+        await rollbackJournal(root, journal);
+        return { id: journal.id, documents: journal.entries.length };
+      },
+      true,
+    );
   }
 }

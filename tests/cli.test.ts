@@ -31,7 +31,10 @@ await test("CLI help, validation and JSON command flow", async (t) => {
   assert.notEqual(cli("content", "create", "--type", "bogus").status, 0);
   assert.notEqual(cli("tree", "--unknown").status, 0);
   json("init", root, "--name", "CLI");
-  assert.deepEqual(json("--workspace", root, "transaction", "status"), { pending: false, locked: false });
+  assert.deepEqual(json("--workspace", root, "transaction", "status"), {
+    pending: false,
+    locked: false,
+  });
   assert.equal(json("--workspace", root, "transaction", "recover"), null);
   json("--workspace", root, "folder", "create", "--title", "Knowledge");
   const doc = json<Document>(
