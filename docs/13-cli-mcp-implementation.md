@@ -1,11 +1,11 @@
 # 13 — Headless CLI and MCP milestone
 
-This implementation is the first slice of the approved architecture. It uses a Node.js 22+ TypeScript workspace with npm workspaces (rather than requiring pnpm at this stage), a shared Core and the official MCP SDK over stdio. No UI, external publishing, remote storage, database or model API key is needed.
+This implementation is the first slice of the approved architecture. It uses a Node.js 22+ TypeScript workspace with npm workspaces (rather than requiring pnpm at this stage), a shared Core and the official MCP SDK over stdio. Commander.js owns nested CLI commands, help and option parsing; Core and MCP do not depend on it. No UI, external publishing, remote storage, database or model API key is needed.
 
 ## Build and run
 
 ```bash
-npm install
+npm ci
 npm run build
 npm test
 npm run cli -- init ./my-blog --name "My Blog"
@@ -16,7 +16,7 @@ npm run cli -- --workspace ./my-blog libraries
 npm run cli -- --workspace ./my-blog validate
 ```
 
-Use the document UUID from create/tree for read and update. Update requires the revision from read; properties can be patched with JSON (null removes optional fields). Assets are imported by the trusted CLI and classified by extension. File content MIME sniffing, deduplication, transactional asset import, and richer validation are pending.
+Use the document UUID from create/tree for read and update. Update requires the revision from read; properties can be patched with JSON (null removes optional fields). Assets are imported by the trusted CLI and classified by extension. Imports are staged before an exclusive final link. MIME sniffing, deduplication, crash recovery, and richer validation are pending.
 
 ## Connect an AI agent
 

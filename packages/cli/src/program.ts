@@ -1,0 +1,187 @@
+import { Command, Option } from "commander";
+import * as fs from "node:fs/promises";
+import {
+  AssetService,
+  ContentService,
+  Workspace,
+  contentTypes,
+  type ContentType,
+} from "../../core/src/index.js";
+import { runMcp } from "./mcp.js";
+
+interface BodyOptions {
+  body?: string;
+  bodyFile?: string;
+}
+
+interface CreateOptions extends BodyOptions {
+  title: string;
+  type: ContentType;
+  folder?: string;
+}
+
+interface UpdateOptions extends BodyOptions {
+  id: string;
+  revision: string;
+  properties?: string;
+}
+
+interface McpOptions {
+  read?: string[];
+  write?: string[];
+  createFolder?: string;
+}
+
+function printJson(value: unknown): void {
+  console.log(JSON.stringify(value, null, 2));
+}
+
+async function readBody(options: BodyOptions): Promise<string | undefined> {
+  if (options.body !== undefined && options.bodyFile !== undefined) {
+    throw new Error("Choose --body or --body-file");
+  }
+  return options.bodyFile === undefined
+    ? options.body
+    : fs.readFile(options.bodyFile, "utf8");
+}
+
+function parseProperties(source: string | undefined): Record<string, unknown> | undefined {
+  if (source === undefined) {
+    return undefined;
+  }
+  const parsed: unknown = JSON.parse(source);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Properties must be an object");
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function appendGrant(value: string, previous: string[] = []): string[] {
+  return [...previous, value];
+}
+
+function addBodyOptions(command: Command): Command {
+  return command
+    .option("--body <markdown>", "Markdown body")
+    .option("--body-file <file>", "Read Markdown body from a local file");
+}
+
+function openWorkspace(program: Command): Promise<Workspace> {
+  const options = program.opts<{ workspace?: string }>();
+  return Workspace.open(options.workspace ?? process.cwd());
+}
+
+function registerWorkspaceCommands(program: Command): void {
+  program.command("init <directory>")
+    .description("Initialize an empty workspace")
+    .option("--name <name>", "Workspace display name", "My Workspace")
+    .action(async (directory: string, options: { name: string }) => {
+      const workspace = await Workspace.create(directory, options.name);
+      printJson({ root: workspace.root, config: workspace.config });
+    });
+
+  program.command("tree").description("List folders and documents").action(async () => {
+    printJson(await new ContentService(await openWorkspace(program)).tree());
+  });
+
+  program.command("libraries").description("List configured resource libraries").action(async () => {
+    printJson(await (await openWorkspace(program)).libraries());
+  });
+
+  program.command("validate").description("Validate workspace, documents and references").action(async () => {
+    const workspace = await openWorkspace(program);
+    const assets = await new AssetService(workspace).list();
+    printJson({ valid: true, ...await new ContentService(workspace).validate(), assets: assets.length });
+  });
+
+  program.command("folder").description("Manage content folders")
+    .command("create").description("Create a folder")
+    .requiredOption("--title <title>", "Display title")
+    .option("--folder <path>", "Encoded parent path relative to content", "")
+    .action(async (options: { title: string; folder: string }) => {
+      const content = new ContentService(await openWorkspace(program));
+      printJson({ path: await content.createFolder(options.folder, options.title) });
+    });
+}
+
+function registerContentCommands(program: Command): void {
+  const content = program.command("content").description("Manage Markdown documents");
+
+  addBodyOptions(content.command("create").description("Create a private document")
+    .requiredOption("--title <title>", "Display title")
+    .addOption(new Option("--type <type>", "Document type").choices([...contentTypes]).makeOptionMandatory())
+    .option("--folder <path>", "Encoded directory relative to content"))
+    .action(async (options: CreateOptions) => {
+      const service = new ContentService(await openWorkspace(program));
+      printJson(await service.create({
+        title: options.title,
+        type: options.type,
+        folder: options.folder,
+        body: await readBody(options),
+      }));
+    });
+
+  content.command("read").description("Read a document by UUID")
+    .requiredOption("--id <uuid>", "Document UUID")
+    .action(async (options: { id: string }) => {
+      printJson(await new ContentService(await openWorkspace(program)).read(options.id));
+    });
+
+  addBodyOptions(content.command("update").description("Update a document at its expected revision")
+    .requiredOption("--id <uuid>", "Document UUID")
+    .requiredOption("--revision <hash>", "Expected revision from read")
+    .option("--properties <json>", "Top-level frontmatter patch"))
+    .action(async (options: UpdateOptions) => {
+      const service = new ContentService(await openWorkspace(program));
+      printJson(await service.update(options.id, {
+        revision: options.revision,
+        body: await readBody(options),
+        properties: parseProperties(options.properties),
+      }));
+    });
+}
+
+function registerAssetCommands(program: Command): void {
+  const asset = program.command("asset").description("Manage local media resources");
+  asset.command("list").description("List assets").action(async () => {
+    printJson(await new AssetService(await openWorkspace(program)).list());
+  });
+  asset.command("import <file>").description("Import a local media file").action(async (file: string) => {
+    printJson(await new AssetService(await openWorkspace(program)).import(file));
+  });
+}
+
+function registerMcpCommand(program: Command): void {
+  program.command("mcp").description("Start the scoped MCP server over stdio")
+    .option("--read <uuid>", "Grant document read access; repeatable", appendGrant)
+    .option("--write <uuid>", "Grant document body-write access; repeatable", appendGrant)
+    .option("--create-folder <path>", "Grant private creation in one encoded content folder; empty for root")
+    .action(async (options: McpOptions) => {
+      await runMcp(await openWorkspace(program), {
+        read: options.read ?? [],
+        write: options.write ?? [],
+        createFolder: options.createFolder,
+      });
+    });
+}
+
+/**
+ * Defines the MediaBudgie CLI command tree.
+ *
+ * @remarks Command handlers delegate to Core. JSON output is emitted only for
+ * normal CLI operations; the MCP command reserves stdout for its transport.
+ * @returns Configured, unparsed Commander program.
+ */
+export function createProgram(): Command {
+  const program = new Command()
+    .name("mediabudgie")
+    .description("Local-first content workspace and MCP server")
+    .version("0.1.0")
+    .option("-w, --workspace <directory>", "Workspace directory (defaults to current directory)")
+    .exitOverride();
+  registerWorkspaceCommands(program);
+  registerContentCommands(program);
+  registerAssetCommands(program);
+  registerMcpCommand(program);
+  return program;
+}

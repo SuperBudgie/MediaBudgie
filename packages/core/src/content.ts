@@ -72,6 +72,14 @@ function assertContentPath(relative: string): void {
   }
 }
 
+/** Validates that a destination is navigable under the canonical filename codec. */
+function assertCanonicalFolder(relative: string): void {
+  assertContentPath(relative);
+  for (const component of relativeParts(relative).slice(1)) {
+    decodeName(component);
+  }
+}
+
 /**
  * Manages local content for an opened workspace.
  *
@@ -82,6 +90,7 @@ export class ContentService {
 
   private async readPath(relative: string): Promise<Document> {
     assertContentPath(relative);
+    assertCanonicalFolder(path.posix.dirname(relative));
     if (!relative.startsWith("content/") || !relative.endsWith(".md")) {
       throw new Error("Invalid document path");
     }
@@ -145,7 +154,7 @@ export class ContentService {
   async createFolder(parent: string, title: string): Promise<string> {
     return withWriteLock(this.workspace.root, async () => {
       const directory = parent ? "content/" + parent : "content";
-      assertContentPath(directory);
+      assertCanonicalFolder(directory);
       const name = encodeName(title);
       const parentPath = await safePath(this.workspace.root, directory);
       await assertAvailable(parentPath, name);
@@ -166,7 +175,7 @@ export class ContentService {
   async create(input: CreateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
       const directory = input.folder ? "content/" + input.folder : "content";
-      assertContentPath(directory);
+      assertCanonicalFolder(directory);
       const name = documentFilename(input.title);
       const parent = await safePath(this.workspace.root, directory);
       await assertAvailable(parent, name);

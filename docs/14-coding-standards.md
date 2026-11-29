@@ -29,6 +29,6 @@ async function readDocument(id: string): Promise<Document> {
 
 ## Quality gates
 
-Run npm run check:docs (Microsoft TSDoc parser and public declaration/method coverage) and npm test (strict build and regression tests). Both run in CI on Linux, macOS and Windows. The parser checks syntax, not accuracy; code review is required. Run npm run format to format source and tests using Prettier. Full formatting normalization and enforcement may be performed separately to avoid mixing unrelated diffs. Dependency lockfile and broader lint enforcement remain follow-up work.
+Run `npm ci` to install the committed dependency lockfile, then `npm run check` for Prettier, TypeScript ESLint, Microsoft TSDoc syntax/public API coverage, strict compilation and automated tests. CI runs on Linux, macOS and Windows. Use `npm run format` to normalize source. ESLint includes promise safety and type-only import checks. The TSDoc parser checks syntax, not accuracy; code review remains required.
 
 Review authorization, reference integrity, input validation, concurrency, error handling and tests. Never claim tests passed unless executed.

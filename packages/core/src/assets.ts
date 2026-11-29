@@ -1,6 +1,7 @@
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { constants } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { encodeName, checkComponentLength } from "./filename.js";
 import { assertAvailable, safePath, withWriteLock } from "./filesystem.js";
 import { Workspace, libraryTypes, type LibraryType } from "./workspace.js";
@@ -73,7 +74,19 @@ export class AssetService {
       const folder = "assets/" + type;
       await assertAvailable(await safePath(this.workspace.root, folder), name);
       const relative = folder + "/" + name;
-      await fs.copyFile(original, await safePath(this.workspace.root, relative, true), constants.COPYFILE_EXCL);
+      const destination = await safePath(this.workspace.root, relative, true);
+      const temporary = path.join(path.dirname(destination), ".mediabudgie-" + randomUUID() + ".tmp");
+      try {
+        // Copy to a hidden sibling so a reader never sees a partial import.
+        await fs.copyFile(original, temporary, constants.COPYFILE_EXCL);
+        await fs.link(temporary, destination);
+      } finally {
+        await fs.unlink(temporary).catch(error => {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            throw error;
+          }
+        });
+      }
       return { path: relative, type };
     });
   }

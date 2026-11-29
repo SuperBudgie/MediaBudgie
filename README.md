@@ -28,15 +28,17 @@ This repository currently contains the v0.1 design baseline, not an implemented 
 Node.js 22+ is required.
 
 ```bash
-npm install
+npm ci
 npm run build
-npm test
+npm run check
 npm run cli -- --help
 npm run cli -- init ./my-blog --name "My Blog"
 npm run cli -- --workspace ./my-blog tree
 ```
 
 See [CLI and MCP implementation](docs/13-cli-mcp-implementation.md) for commands, scoped agent grants, MCP configuration and current limitations.
+
+See [coding standards](docs/14-coding-standards.md) for formatting, linting and TSDoc requirements.
 
 ## Development language
 

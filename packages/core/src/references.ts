@@ -5,6 +5,7 @@ import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import { safePath } from "./filesystem.js";
 import type { Properties } from "./document.js";
+import { libraryTypes, type LibraryType } from "./workspace.js";
 
 type Node = { type: string; url?: string; children?: Node[]; identifier?: string; value?: string };
 /**
@@ -71,7 +72,14 @@ export function resolveReference(documentPath: string, ref: Reference): string |
   if (!(resolved.startsWith("content/") || resolved.startsWith("assets/")) ||
       resolved.split("/").some(p => p.startsWith("."))) throw new Error("Reference leaves allowed libraries");
   if (ref.media && !resolved.startsWith("assets/" + ref.library + "/")) throw new Error("Media reference has incorrect library type");
-  if (resolved.startsWith("assets/") && resolved.split("/").length !== 3) throw new Error("Asset libraries are flat");
+  if (resolved.startsWith("assets/")) {
+    const segments = resolved.split("/");
+    if (segments.length !== 3 || !libraryTypes.includes(segments[1] as LibraryType)) {
+      throw new Error("Reference must target a supported flat asset library");
+    }
+  } else if (!resolved.endsWith(".md")) {
+    throw new Error("Content references must target Markdown documents");
+  }
   return resolved;
 }
 

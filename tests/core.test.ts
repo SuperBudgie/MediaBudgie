@@ -114,3 +114,31 @@ test("hidden content folders are rejected before creating files or folders", asy
   const doc = await f.service.create({ title: "Draft", type: "article", folder: "%2Edrafts" });
   assert.equal(doc.path, "content/%2Edrafts/Draft.md");
 });
+
+test("noncanonical parent directories cannot receive new content", async t => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const folder = path.join(f.root, "content", "literal%3f");
+  await fs.mkdir(folder);
+  await assert.rejects(f.service.create({ title: "Draft", type: "article", folder: "literal%3f" }));
+  await assert.rejects(f.service.createFolder("literal%3f", "Nested"));
+  assert.deepEqual(await fs.readdir(folder), []);
+});
+
+test("references cannot target unsupported asset libraries or non-document content", () => {
+  assert.throws(() => resolveReference("content/Guide.md", { url: "../assets/unknown/file.txt", media: false }));
+  assert.throws(() => resolveReference("content/Guide.md", { url: "secret.txt", media: false }));
+});
+
+test("asset import does not overwrite a conflicting filename or leave a staging file", async t => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const source = path.join(f.root, "cover.svg");
+  await fs.writeFile(source, "<svg/>");
+  const service = new AssetService(f.workspace);
+  await service.import(source);
+  await fs.writeFile(source, "<svg>changed</svg>");
+  await assert.rejects(service.import(source), /conflicting/);
+  assert.equal(await fs.readFile(path.join(f.root, "assets/images/cover.svg"), "utf8"), "<svg/>");
+  assert.deepEqual((await fs.readdir(path.join(f.root, "assets/images"))).sort(), [".storage.yaml", "cover.svg"]);
+});
