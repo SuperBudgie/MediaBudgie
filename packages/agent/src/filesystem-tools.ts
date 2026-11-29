@@ -7,11 +7,12 @@ type NativeTool = Omit<ToolAction<unknown, unknown>, "execute"> & {
 };
 
 /**
- * Binds the supported native Mastra read tools to a fresh view per invocation.
+ * Binds supported native Mastra tools to a fresh view per invocation.
  *
  * @remarks Register these explicitly rather than enabling automatic workspace
  * tool discovery on the Agent. Otherwise unwrapped calls could bypass the
- * operation scope. The explicit allowlist also excludes future mutation tools.
+ * operation scope. The explicit allowlist includes edit only when enabled;
+ * generic write, delete, move, mkdir and patch tools are never registered.
  * @param workspace - Mastra workspace backed by the authorized provider.
  * @param filesystem - The provider installed on that workspace.
  * @returns Native tool definitions with their original schemas and scoped execution.
@@ -25,12 +26,15 @@ export async function createLiveFilesystemTools(
     throw new Error("Invalid live workspace provider");
   }
   const native: Record<string, NativeTool> = await createWorkspaceTools(workspace);
-  const names = [
+  const names: string[] = [
     WORKSPACE_TOOLS.FILESYSTEM.READ_FILE,
     WORKSPACE_TOOLS.FILESYSTEM.LIST_FILES,
     WORKSPACE_TOOLS.FILESYSTEM.FILE_STAT,
     WORKSPACE_TOOLS.FILESYSTEM.GREP,
   ];
+  if (!filesystem.readOnly) {
+    names.push(WORKSPACE_TOOLS.FILESYSTEM.EDIT_FILE);
+  }
   const scoped: Record<string, NativeTool> = {};
   for (const name of names) {
     const tool = native[name];
@@ -40,8 +44,20 @@ export async function createLiveFilesystemTools(
     }
     scoped[name] = {
       ...tool,
-      execute: (input, context) =>
-        filesystem.withView(() => execute.call(tool, input, { ...context, workspace })),
+      execute: (input, context) => {
+        const invoke = () => execute.call(tool, input, { ...context, workspace });
+        if (name === WORKSPACE_TOOLS.FILESYSTEM.READ_FILE ||
+            name === WORKSPACE_TOOLS.FILESYSTEM.EDIT_FILE) {
+          if (typeof input !== "object" || input === null ||
+              !("path" in input) || typeof input.path !== "string") {
+            throw new Error("A virtual document path is required");
+          }
+          return name === WORKSPACE_TOOLS.FILESYSTEM.READ_FILE
+            ? filesystem.withRead(input.path, invoke)
+            : filesystem.withEdit(input.path, invoke);
+        }
+        return filesystem.withView(invoke);
+      },
     };
   }
   return scoped;

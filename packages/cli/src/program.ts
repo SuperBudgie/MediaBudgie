@@ -210,6 +210,7 @@ function registerMcpCommand(program: Command): void {
 interface AgentOptions extends McpOptions {
   model: string;
   liveFilesystem?: boolean;
+  nativeEdit?: boolean;
 }
 
 function registerAgentCommand(program: Command): void {
@@ -221,7 +222,9 @@ function registerAgentCommand(program: Command): void {
       "Execute one Mastra agent task; authorized content may be sent to the model provider",
     )
     .requiredOption("--model <provider/model>", "Explicit model router identifier")
-    .option("--live-filesystem", "Use the experimental live read-only filesystem adapter")
+    .option("--live-filesystem", "Use the live filesystem adapter (default)", true)
+    .option("--no-live-filesystem", "Use the legacy read-only snapshot")
+    .option("--native-edit", "Enable revision-bound native Markdown body editing")
     .option("--read <uuid>", "Grant document read access; repeatable", appendGrant)
     .option("--write <uuid>", "Grant document body-write access; repeatable", appendGrant)
     .option(
@@ -235,6 +238,7 @@ function registerAgentCommand(program: Command): void {
         await runAgent(workspace, {
           model: options.model,
           liveFilesystem: options.liveFilesystem,
+          nativeEdit: options.nativeEdit,
           prompt,
           grants: {
             read: options.read ?? [],
