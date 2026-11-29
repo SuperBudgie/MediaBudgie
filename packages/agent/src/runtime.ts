@@ -14,9 +14,9 @@ export interface AgentRunOptions {
   prompt: string;
   /** Explicit operator-authorized grants. */
   grants: AgentGrants;
-  /** Use the live adapter by default; false selects the legacy snapshot. */
+  /** Opt in to the live adapter; the filtered snapshot is the default. */
   liveFilesystem?: boolean;
-  /** Opt in to revision-bound native body editing. */
+  /** Opt in to revision-bound native body editing; requires liveFilesystem. */
   nativeEdit?: boolean;
 }
 
@@ -43,14 +43,14 @@ export async function runAgent(
   if (!/^[^/\s]+\/[^\s]+$/.test(options.model) || !options.prompt.trim()) {
     throw new Error("Provide a provider/model identifier and a nonempty prompt");
   }
-  if (options.nativeEdit && options.liveFilesystem === false) {
+  if (options.nativeEdit && !options.liveFilesystem) {
     throw new Error("Native editing requires the live filesystem");
   }
   const access = new AgentContentAccess(workspace, options.grants);
   const filesystem =
-    options.liveFilesystem === false
-      ? undefined
-      : new MediaBudgieFilesystem(access, options.nativeEdit);
+    options.liveFilesystem
+      ? new MediaBudgieFilesystem(access, options.nativeEdit)
+      : undefined;
   const snapshot = filesystem ? undefined : await createAgentSnapshot(access);
   const agentWorkspace =
     snapshot?.workspace ??

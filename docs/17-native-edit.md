@@ -1,6 +1,6 @@
 # 17 — Controlled native Mastra editing
 
-The live filesystem is the default for embedded Agent runs. The previous filtered snapshot is an explicit fallback via --no-live-filesystem. Native editing is an opt-in experiment (--native-edit) and cannot be combined with the snapshot.
+The filtered read-only snapshot is the default for embedded Agent runs. The live filesystem is selected with `--live-filesystem`. Native editing is an opt-in experiment requiring both `--live-filesystem` and `--native-edit`; it cannot be combined with the snapshot.
 
 ## Contract
 
@@ -13,11 +13,11 @@ A write attempt consumes the read record before invoking Core. Read again for a 
 ## CLI
 
 ```bash
-npm run cli -- --workspace ./my-blog agent run --native-edit \
+npm run cli -- --workspace ./my-blog agent run --live-filesystem --native-edit \
   --model openai/gpt-4.1-mini --write DOCUMENT_UUID "Improve the introduction"
 ```
 
-The operator grants write access to the document UUID. Without --native-edit, only domain tools can modify content. Existing --live-filesystem is accepted. External MCP is unchanged.
+The operator grants write access to the document UUID. Without `--native-edit`, only domain tools can modify content. The native-edit flag does not grant write access. External MCP is unchanged.
 
 ## Limits
 

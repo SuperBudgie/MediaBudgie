@@ -222,9 +222,9 @@ function registerAgentCommand(program: Command): void {
       "Execute one Mastra agent task; authorized content may be sent to the model provider",
     )
     .requiredOption("--model <provider/model>", "Explicit model router identifier")
-    .option("--live-filesystem", "Use the live filesystem adapter (default)", true)
-    .option("--no-live-filesystem", "Use the legacy read-only snapshot")
-    .option("--native-edit", "Enable revision-bound native Markdown body editing")
+    .option("--live-filesystem", "Opt in to the live filesystem adapter", false)
+    .option("--no-live-filesystem", "Use the read-only snapshot (default)")
+    .option("--native-edit", "Enable native body editing (requires --live-filesystem)")
     .option("--read <uuid>", "Grant document read access; repeatable", appendGrant)
     .option("--write <uuid>", "Grant document body-write access; repeatable", appendGrant)
     .option(
