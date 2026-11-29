@@ -61,10 +61,7 @@ await test("live Mastra tools discover authorized updates and creations", async 
   assert.ok(await filesystem.exists(created.path));
   assert.equal(await filesystem.exists(hidden.path), false);
   assert.equal(await filesystem.exists("content/Private"), false);
-  assert.match(
-    String(await grep.execute({ pattern: "needle", path: "." }, context)),
-    /needle new/,
-  );
+  assert.match(String(await grep.execute({ pattern: "needle", path: "." }, context)), /needle new/);
   assert.equal(
     (await filesystem.stat(created.path)).size,
     Buffer.byteLength(String(await filesystem.readFile(created.path))),
