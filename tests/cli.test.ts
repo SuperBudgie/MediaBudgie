@@ -61,11 +61,21 @@ await test("CLI help, validation and JSON command flow", async (t) => {
   assert.equal(updated.body, "Updated");
   assert.equal(json<{ valid: boolean }>("--workspace", root, "validate").valid, true);
   const plan = json<{ documents: { id: string; to: string }[] }>(
-    "--workspace", root, "reference", "plan-move", "--from", doc.path, "--to", "content/Renamed.md",
+    "--workspace",
+    root,
+    "reference",
+    "plan-move",
+    "--from",
+    doc.path,
+    "--to",
+    "content/Renamed.md",
   );
   assert.equal(plan.documents[0]!.id, doc.id);
   assert.equal(plan.documents[0]!.to, "content/Renamed.md");
-  assert.equal(json<Document>("--workspace", root, "content", "read", "--id", doc.id).path, doc.path);
+  assert.equal(
+    json<Document>("--workspace", root, "content", "read", "--id", doc.id).path,
+    doc.path,
+  );
 });
 
 await test("compiled MCP server works over stdio and respects repeated grants", async (t) => {

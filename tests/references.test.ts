@@ -58,15 +58,27 @@ await test("reference rewrites preserve Markdown syntax and unrelated bytes", ()
   assert.equal(result.path, "content/Guide.md");
   const parsed = parseMarkdown(result.source);
   assert.equal(parsed.prefix, parseMarkdown(source).prefix);
-  assert.match(parsed.body, /\[!\[Preview\]\(\.\.\/assets\/images\/new%2525%20cover\.png "image title"\)\]\(%E4%B8%AD%E6%96%87\/What%20is%20AI%253F\.md "link title"\)/);
+  assert.match(
+    parsed.body,
+    /\[!\[Preview\]\(\.\.\/assets\/images\/new%2525%20cover\.png "image title"\)\]\(%E4%B8%AD%E6%96%87\/What%20is%20AI%253F\.md "link title"\)/,
+  );
   assert.ok(parsed.body.includes(" 'title')"));
   assert.ok(parsed.body.includes("`[code](Target.md)`"));
   assert.ok(parsed.body.includes("```md\n[example](Target.md)\n```"));
   assert.ok(parsed.body.includes("Plain Target.md and https://example.com/Target.md"));
   assert.ok(parsed.body.includes("[Same page](#part) and [Query](?view=full)"));
   const refs = collectReferences(parsed.body, parsed.properties);
-  assert.equal(refs.filter((ref) => resolveReference(result.path, ref) === moves.get("content/Target.md")).length, 5);
-  assert.equal(refs.filter((ref) => resolveReference(result.path, ref) === moves.get("assets/images/cover.png")).length, 2);
+  assert.equal(
+    refs.filter((ref) => resolveReference(result.path, ref) === moves.get("content/Target.md"))
+      .length,
+    5,
+  );
+  assert.equal(
+    refs.filter(
+      (ref) => resolveReference(result.path, ref) === moves.get("assets/images/cover.png"),
+    ).length,
+    2,
+  );
   assert.ok(refs.some((ref) => ref.url.endsWith("?x=1&y=2#part")));
 });
 
@@ -80,11 +92,18 @@ await test("moving a document rebases outgoing references and literal media fiel
     subtitles: "../../assets/subtitles/demo.vtt",
     custom: { value: "keep" },
   };
-  const source = newMarkdown(metadata, "[Parent](../Target.md#intro)\r\n![Cover](../../assets/images/a%253F%20%23.png)\r\n[Self](Guide.md#top)\r\n").replace("type: article", "type: article # preserve");
-  const result = rewriteDocumentReferences(original, source, new Map([
-    [original, destination],
-    ["assets/images/a%3F #.png", "assets/images/new%25.png"],
-  ]));
+  const source = newMarkdown(
+    metadata,
+    "[Parent](../Target.md#intro)\r\n![Cover](../../assets/images/a%253F%20%23.png)\r\n[Self](Guide.md#top)\r\n",
+  ).replace("type: article", "type: article # preserve");
+  const result = rewriteDocumentReferences(
+    original,
+    source,
+    new Map([
+      [original, destination],
+      ["assets/images/a%3F #.png", "assets/images/new%25.png"],
+    ]),
+  );
   const parsed = parseMarkdown(result.source);
   assert.equal(result.path, destination);
   assert.equal(parsed.properties.id, properties.id);
@@ -93,17 +112,40 @@ await test("moving a document rebases outgoing references and literal media fiel
   assert.equal(parsed.properties.video, "../../../assets/videos/demo.mp4");
   assert.equal(parsed.properties.subtitles, "../../../assets/subtitles/demo.vtt");
   assert.ok(parsed.prefix.includes("# preserve"));
-  assert.equal(parsed.body, "[Parent](../../Target.md#intro)\r\n![Cover](../../../assets/images/new%2525.png)\r\n[Self](Guide.md#top)\r\n");
+  assert.equal(
+    parsed.body,
+    "[Parent](../../Target.md#intro)\r\n![Cover](../../../assets/images/new%2525.png)\r\n[Self](Guide.md#top)\r\n",
+  );
   assert.equal(result.rewritten, 5);
 });
 
 await test("unaffected sources remain unchanged and unsafe references block planning", () => {
   const original = newMarkdown(properties, "\uFEFF[Target](Other.md)\n");
   assert.equal(rewriteDocumentReferences("content/Guide.md", original, new Map()).source, original);
-  const result = rewriteDocumentReferences("content/Guide.md", original, new Map([["content/Other.md", "content/New.md"]]));
+  const result = rewriteDocumentReferences(
+    "content/Guide.md",
+    original,
+    new Map([["content/Other.md", "content/New.md"]]),
+  );
   assert.equal(parseMarkdown(result.source).body, "\uFEFF[Target](New.md)\n");
-  assert.throws(() => rewriteDocumentReferences("content/Guide.md", newMarkdown(properties, "[Target](other.md)"), new Map([["content/Other.md", "content/New.md"]])), /Ambiguous/);
-  assert.throws(() => rewriteDocumentReferences("content/Guide.md", newMarkdown(properties, '<img src="a.png">'), new Map()), /Raw HTML/);
+  assert.throws(
+    () =>
+      rewriteDocumentReferences(
+        "content/Guide.md",
+        newMarkdown(properties, "[Target](other.md)"),
+        new Map([["content/Other.md", "content/New.md"]]),
+      ),
+    /Ambiguous/,
+  );
+  assert.throws(
+    () =>
+      rewriteDocumentReferences(
+        "content/Guide.md",
+        newMarkdown(properties, '<img src="a.png">'),
+        new Map(),
+      ),
+    /Raw HTML/,
+  );
 });
 
 await test("trusted reference plans include incoming and outgoing edits without mutation", async (t) => {
@@ -112,8 +154,16 @@ await test("trusted reference plans include incoming and outgoing edits without 
   const workspace = await Workspace.create(root, "References");
   const content = new ContentService(workspace);
   await fs.writeFile(path.join(root, "assets/images/cover.png"), "fixture");
-  const target = await content.create({ title: "Target", type: "article", body: "![Cover](../assets/images/cover.png)" });
-  const incoming = await content.create({ title: "Incoming", type: "article", body: "[Target](Target.md#part)" });
+  const target = await content.create({
+    title: "Target",
+    type: "article",
+    body: "![Cover](../assets/images/cover.png)",
+  });
+  const incoming = await content.create({
+    title: "Incoming",
+    type: "article",
+    body: "[Target](Target.md#part)",
+  });
   const unrelated = await content.create({ title: "Other", type: "note", body: "Target.md" });
   const manager = new ReferenceManager(workspace);
   const backlinks = await manager.backlinks(target.path);
@@ -135,9 +185,21 @@ await test("trusted reference plans include incoming and outgoing edits without 
   assert.equal((await content.read(incoming.id)).revision, incoming.revision);
   await assert.rejects(fs.stat(path.join(root, "content/Nested/Target.md")));
   assert.equal(await fs.readFile(path.join(root, "assets/images/cover.png"), "utf8"), "fixture");
-  await assert.rejects(manager.planMoves([{ from: target.path, to: incoming.path }]), /already exists/);
-  await assert.rejects(manager.planMoves([{ from: "content/Missing.md", to: "content/New.md" }]), /source unavailable/);
-  await assert.rejects(manager.planMoves([{ from: "assets/images/cover.png", to: "assets/videos/cover.mp4" }]), /preserve library/);
+  await assert.rejects(
+    manager.planMoves([{ from: target.path, to: incoming.path }]),
+    /already exists/,
+  );
+  await assert.rejects(
+    manager.planMoves([{ from: "content/Missing.md", to: "content/New.md" }]),
+    /source unavailable/,
+  );
+  await assert.rejects(
+    manager.planMoves([{ from: "assets/images/cover.png", to: "assets/videos/cover.mp4" }]),
+    /preserve library/,
+  );
   await fs.writeFile(path.join(root, unrelated.path), "invalid");
-  await assert.rejects(manager.planMoves([{ from: target.path, to: "content/New.md" }]), /frontmatter/);
+  await assert.rejects(
+    manager.planMoves([{ from: target.path, to: "content/New.md" }]),
+    /frontmatter/,
+  );
 });

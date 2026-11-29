@@ -221,7 +221,11 @@ export function assertReferenceTarget(target: string): void {
     titleFromFilename(parts[parts.length - 1]!);
     return;
   }
-  if (parts[0] === "assets" && parts.length === 3 && libraryTypes.includes(parts[1] as LibraryType)) {
+  if (
+    parts[0] === "assets" &&
+    parts.length === 3 &&
+    libraryTypes.includes(parts[1] as LibraryType)
+  ) {
     const filename = parts[2]!;
     const extension = path.posix.extname(filename);
     if (extension) {
@@ -249,11 +253,15 @@ export interface ReferenceRewrite {
 }
 
 function uriPath(relative: string): string {
-  return relative.split("/").map((part) =>
-    encodeURIComponent(part).replace(/[!'()*]/g, (char) =>
-      "%" + char.charCodeAt(0).toString(16).toUpperCase(),
-    ),
-  ).join("/");
+  return relative
+    .split("/")
+    .map((part) =>
+      encodeURIComponent(part).replace(
+        /[!'()*]/g,
+        (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase(),
+      ),
+    )
+    .join("/");
 }
 
 function markdownDestination(value: string): string {
@@ -263,10 +271,17 @@ function markdownDestination(value: string): string {
 }
 
 function destinationTokens(body: string): Destination[] {
-  const events = postprocess(parseTokens({ extensions: [gfm()] }).document().write(preprocess()(body, undefined, true)));
+  const events = postprocess(
+    parseTokens({ extensions: [gfm()] })
+      .document()
+      .write(preprocess()(body, undefined, true)),
+  );
   const destinations: Destination[] = [];
   for (const [event, token] of events) {
-    if (event === "enter" && (token.type === "resourceDestinationString" || token.type === "definitionDestinationString")) {
+    if (
+      event === "enter" &&
+      (token.type === "resourceDestinationString" || token.type === "definitionDestinationString")
+    ) {
       const start = token.start.offset;
       const end = token.end.offset;
       if (start === undefined || end === undefined || end <= start) {
@@ -296,7 +311,12 @@ function destinationFor(node: Node, destinations: Destination[]): Destination {
     }
   }
   const match = destinations[low - 1];
-  if (!match || match.start < start || match.end > end || match.definition !== (node.type === "definition")) {
+  if (
+    !match ||
+    match.start < start ||
+    match.end > end ||
+    match.definition !== (node.type === "definition")
+  ) {
     throw new Error("Cannot safely locate Markdown destination");
   }
   return match;
@@ -376,8 +396,12 @@ export function rewriteDocumentReferences(
     if (field) {
       patch[field] = url;
     } else if (node) {
-      const destination = destinationFor(node, destinations ??= destinationTokens(body));
-      edits.push({ start: destination.start, end: destination.end, value: markdownDestination(url) });
+      const destination = destinationFor(node, (destinations ??= destinationTokens(body)));
+      edits.push({
+        start: destination.start,
+        end: destination.end,
+        value: markdownDestination(url),
+      });
     } else {
       throw new Error("Reference has no editable location");
     }
@@ -401,10 +425,18 @@ export function rewriteDocumentReferences(
   const actual = collectReferences(checked.body, checked.properties);
   // A failed source-range assumption or changed Markdown parse must never
   // silently produce a different set of references.
-  if (actual.length !== expected.length || actual.some((ref, i) => {
-    const want = expected[i]!;
-    return ref.url !== want.url || ref.media !== want.media || ref.literal !== want.literal || ref.library !== want.library;
-  })) {
+  if (
+    actual.length !== expected.length ||
+    actual.some((ref, i) => {
+      const want = expected[i]!;
+      return (
+        ref.url !== want.url ||
+        ref.media !== want.media ||
+        ref.literal !== want.literal ||
+        ref.library !== want.library
+      );
+    })
+  ) {
     throw new Error("Reference rewrite did not round-trip");
   }
   return { path: nextPath, source: updated, rewritten };

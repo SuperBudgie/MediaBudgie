@@ -54,9 +54,11 @@ function validateMoves(moves: readonly ReferenceMove[]): Map<string, string> {
     if (from.startsWith("content/") !== to.startsWith("content/")) {
       throw new Error("Cannot relocate between content and asset libraries");
     }
-    if (from.startsWith("assets/") &&
-        (path.posix.dirname(from) !== path.posix.dirname(to) ||
-          path.posix.extname(from).toLowerCase() !== path.posix.extname(to).toLowerCase())) {
+    if (
+      from.startsWith("assets/") &&
+      (path.posix.dirname(from) !== path.posix.dirname(to) ||
+        path.posix.extname(from).toLowerCase() !== path.posix.extname(to).toLowerCase())
+    ) {
       throw new Error("Asset rename must preserve library and extension");
     }
     sources.add(source);
