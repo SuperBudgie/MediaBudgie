@@ -1,0 +1,22 @@
+name: Validate native editing
+on:
+  push:
+    branches: [feat/mastra-native-edit]
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event.head_commit.message == 'Validate native editing'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run format
+      - name: Export normalized source
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; for (const path of ["packages/core/src/content.ts","packages/core/src/agent-access.ts","packages/agent/src/filesystem.ts","packages/agent/src/filesystem-tools.ts","packages/agent/src/runtime.ts","packages/cli/src/program.ts","tests/native-edit.test.ts"]) console.log("NORMALIZED:" + JSON.stringify({path, content: fs.readFileSync(path, "utf8")}))'
+      - run: npm run check
