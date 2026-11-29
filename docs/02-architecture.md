@@ -57,7 +57,7 @@ The default text library contains content, themes and non-secret configuration. 
 | Schema | YAML, Zod / JSON Schema |
 | Website | Astro |
 | Storage | Git CLI, S3-compatible SDK |
-| Agent | Vercel AI SDK, MCP and restricted file tools |
+| Agent | Mastra (selected), MCP and restricted workspace access |
 | Authorization | Lightweight ACL or OpenFGA; OS sandbox/container |
 | Channel adapters | Wenyan Core, Wechatsync, md2, Postiz, FFmpeg where appropriate |
 

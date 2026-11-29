@@ -40,6 +40,10 @@ See [CLI and MCP implementation](docs/13-cli-mcp-implementation.md) for commands
 
 See [coding standards](docs/14-coding-standards.md) for formatting, linting and TSDoc requirements.
 
+## Embedded Agent
+
+See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent, native read-only workspace tools and model setup.
+
 ## Development language
 
 English is the official project language, including design documents, source identifiers, comments, commit messages, issues, pull requests, SDK documentation and default interface strings. This does not restrict user content: Unicode, internationalization and localized interfaces are core requirements.

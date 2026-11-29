@@ -1,5 +1,7 @@
-import { parseDocument, stringify } from "yaml";
+import { isMap, isScalar, parseDocument, stringify } from "yaml";
 import { z } from "zod";
+
+const documentIdSchema = z.string().uuid();
 
 /**
  * Supported document types.
@@ -19,7 +21,7 @@ export type ContentType = z.infer<typeof contentTypeSchema>;
  */
 export const propertiesSchema = z
   .object({
-    id: z.string().uuid(),
+    id: documentIdSchema,
     type: contentTypeSchema,
     visibility: z.enum(["private", "public"]),
     created_at: z.string().datetime({ offset: true }),
@@ -55,13 +57,14 @@ export const propertiesSchema = z
 export type Properties = z.infer<typeof propertiesSchema>;
 
 /**
- * Parses Markdown with required YAML frontmatter.
+ * Parses the YAML envelope without converting it to JavaScript.
  *
+ * @remarks Identity discovery must precede alias expansion and schema validation.
  * @param source - Complete file contents.
- * @returns Validated metadata, mutable YAML, exact prefix and body.
- * @throws Error if the frontmatter is missing or invalid.
+ * @returns Parsed YAML, exact prefix and body.
+ * @throws Error if the frontmatter is missing or syntactically invalid.
  */
-export function parseMarkdown(source: string) {
+export function parseMarkdownEnvelope(source: string) {
   const match = /^---\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|(?![\s\S]))/m.exec(source);
   if (!match || match.index !== 0) {
     throw new Error("Missing YAML frontmatter");
@@ -70,8 +73,39 @@ export function parseMarkdown(source: string) {
   if (yaml.errors.length) {
     throw new Error("Invalid YAML frontmatter");
   }
-  const properties = propertiesSchema.parse(yaml.toJS({ maxAliasCount: 0 }));
-  return { properties, yaml, prefix: match[0], body: source.slice(match[0].length) };
+  return { yaml, prefix: match[0], body: source.slice(match[0].length) };
+}
+
+/**
+ * Extracts the literal top-level UUID directly from the YAML syntax tree.
+ *
+ * @remarks Does not resolve aliases or convert unrelated metadata.
+ * @param yaml - Parsed YAML document with no syntax errors.
+ * @returns UUID or undefined if there is no valid literal identity.
+ */
+export function documentIdentity(yaml: ReturnType<typeof parseDocument>): string | undefined {
+  if (!isMap(yaml.contents)) {
+    return undefined;
+  }
+  const node = yaml.get("id", true);
+  if (!isScalar(node)) {
+    return undefined;
+  }
+  const result = documentIdSchema.safeParse(node.value);
+  return result.success ? result.data : undefined;
+}
+
+/**
+ * Parses Markdown with required YAML frontmatter.
+ *
+ * @param source - Complete file contents.
+ * @returns Validated metadata, mutable YAML, exact prefix and body.
+ * @throws Error if the frontmatter is missing or invalid.
+ */
+export function parseMarkdown(source: string) {
+  const envelope = parseMarkdownEnvelope(source);
+  const properties = propertiesSchema.parse(envelope.yaml.toJS({ maxAliasCount: 0 }));
+  return { ...envelope, properties };
 }
 
 /**

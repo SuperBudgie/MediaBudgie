@@ -10,6 +10,9 @@ const errors = [];
 async function sourcePaths(directory) {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "dist") {
+      continue;
+    }
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       files.push(...(await sourcePaths(filename)));

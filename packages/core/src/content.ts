@@ -6,6 +6,7 @@ import { encodeName, decodeName, documentFilename, titleFromFilename } from "./f
 import {
   atomicWrite,
   assertAvailable,
+  InvalidUtf8Error,
   readText,
   relativeParts,
   revisionOf,
@@ -14,9 +15,12 @@ import {
 } from "./filesystem.js";
 import {
   contentTypeSchema,
+  documentIdentity,
   editMarkdown,
   newMarkdown,
   parseMarkdown,
+  parseMarkdownEnvelope,
+  propertiesSchema,
   type ContentType,
   type Properties,
 } from "./document.js";
@@ -111,14 +115,48 @@ export class ContentService {
     }
     const source = await readText(this.workspace.root, relative);
     const parsed = parseMarkdown(source);
+    return this.toDocument(relative, source, parsed.properties, parsed.body);
+  }
+
+  private toDocument(
+    relative: string,
+    source: string,
+    properties: Properties,
+    body: string,
+  ): Document {
     return {
-      id: parsed.properties.id,
+      id: properties.id,
       path: relative,
       title: titleFromFilename(path.posix.basename(relative)),
-      properties: parsed.properties,
-      body: parsed.body,
+      properties,
+      body,
       revision: revisionOf(source),
     };
+  }
+
+  private async *walk(directory = "content"): AsyncGenerator<{
+    kind: "folder" | "document";
+    path: string;
+  }> {
+    const entries = await fs.readdir(await safePath(this.workspace.root, directory), {
+      withFileTypes: true,
+    });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith(".")) {
+        continue;
+      }
+      const relative = directory + "/" + entry.name;
+      if (entry.isSymbolicLink()) {
+        throw new Error("Symlinks are not supported in content");
+      }
+      if (entry.isDirectory()) {
+        assertCanonicalFolder(relative);
+        yield { kind: "folder", path: relative };
+        yield* this.walk(relative);
+      } else if (entry.isFile() && entry.name.endsWith(".md")) {
+        yield { kind: "document", path: relative };
+      }
+    }
   }
 
   /**
@@ -130,40 +168,88 @@ export class ContentService {
   async tree(): Promise<TreeEntry[]> {
     const result: TreeEntry[] = [];
     const ids = new Set<string>();
-    const visit = async (directory: string) => {
-      const entries = await fs.readdir(await safePath(this.workspace.root, directory), {
-        withFileTypes: true,
+    for await (const entry of this.walk()) {
+      if (entry.kind === "folder") {
+        result.push({
+          kind: "folder",
+          path: entry.path,
+          title: decodeName(path.posix.basename(entry.path)),
+        });
+        continue;
+      }
+      const doc = await this.readPath(entry.path);
+      if (ids.has(doc.id)) {
+        throw new Error("Duplicate document ID");
+      }
+      ids.add(doc.id);
+      result.push({
+        kind: "document",
+        id: doc.id,
+        path: doc.path,
+        title: doc.title,
+        type: doc.properties.type,
+        visibility: doc.properties.visibility,
       });
-      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (entry.name.startsWith(".")) {
+    }
+    return result;
+  }
+
+  /**
+   * Resolves explicitly granted identities in one filesystem traversal.
+   *
+   * @remarks Each navigable Markdown file is read at most once. Undecodable
+   * text, invalid YAML and missing identities are excluded. Literal UUIDs are
+   * checked for duplication before YAML conversion or schema validation of any
+   * granted document. Structural and I/O errors remain fatal. No index is used.
+   * @param ids - Exact document UUIDs granted by the operator.
+   * @returns Validated documents in traversal order.
+   * @throws Error if any requested identity is missing, invalid or ambiguous.
+   */
+  async readScoped(ids: ReadonlySet<string>): Promise<Document[]> {
+    if (ids.size === 0) {
+      return [];
+    }
+    const candidates = new Map<
+      string,
+      { path: string; source: string; envelope: ReturnType<typeof parseMarkdownEnvelope> }
+    >();
+    for await (const entry of this.walk()) {
+      if (entry.kind !== "document") {
+        continue;
+      }
+      let source: string;
+      try {
+        source = await readText(this.workspace.root, entry.path);
+      } catch (error) {
+        if (error instanceof InvalidUtf8Error) {
           continue;
         }
-        const relative = directory + "/" + entry.name;
-        if (entry.isSymbolicLink()) {
-          throw new Error("Symlinks are not supported in content");
-        }
-        if (entry.isDirectory()) {
-          result.push({ kind: "folder", path: relative, title: decodeName(entry.name) });
-          await visit(relative);
-        } else if (entry.isFile() && entry.name.endsWith(".md")) {
-          const doc = await this.readPath(relative);
-          if (ids.has(doc.id)) {
-            throw new Error("Duplicate document ID");
-          }
-          ids.add(doc.id);
-          result.push({
-            kind: "document",
-            id: doc.id,
-            path: doc.path,
-            title: doc.title,
-            type: doc.properties.type,
-            visibility: doc.properties.visibility,
-          });
-        }
+        throw error;
       }
-    };
-    await visit("content");
-    return result;
+      let envelope: ReturnType<typeof parseMarkdownEnvelope>;
+      try {
+        envelope = parseMarkdownEnvelope(source);
+      } catch {
+        // A syntactically invalid envelope cannot establish a trusted identity.
+        continue;
+      }
+      const id = documentIdentity(envelope.yaml);
+      if (id === undefined || !ids.has(id)) {
+        continue;
+      }
+      if (candidates.has(id)) {
+        throw new Error("Duplicate granted document ID");
+      }
+      candidates.set(id, { path: entry.path, source, envelope });
+    }
+    if (candidates.size !== ids.size) {
+      throw new Error("Granted document unavailable");
+    }
+    // Only convert metadata after establishing uniqueness for every grant.
+    return Array.from(candidates.values(), ({ path, source, envelope }) => {
+      const properties = propertiesSchema.parse(envelope.yaml.toJS({ maxAliasCount: 0 }));
+      return this.toDocument(path, source, properties, envelope.body);
+    });
   }
 
   /**
@@ -244,7 +330,7 @@ export class ContentService {
    */
   async update(id: string, input: UpdateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
-      const doc = await this.read(id);
+      const doc = input.agent ? (await this.readScoped(new Set([id])))[0]! : await this.read(id);
       if (doc.revision !== input.revision) {
         throw new Error("Revision conflict");
       }

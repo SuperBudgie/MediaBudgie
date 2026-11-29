@@ -23,6 +23,8 @@ Latest explicit requirements take precedence over previous proposals.
 | D15 | Unified user/agent authorization with document-level none/read/write |
 | D16 | English is the official development and documentation language; multilingual user content is supported |
 
+| D17 | Adopt Mastra as the embedded Agent framework; keep Core and external MCP independent of it |
+
 ## Recommended implementation (not yet validated)
 
 CSS + declarative slots; shared Markdown semantics via Milkdown/ProseMirror and Astro. Stable document UUID; assets identified by type directory and filename; standard relative links; no persistent global resource manifest. Library-level .storage.yaml and explicit sync scopes. Protected ACL and restricted API/MCP/sandbox. Actual publication events for Recent, logical published_at for homepage. Stable-version sync batching, recoverable file transactions and safe cleanup of obsolete remote assets.
