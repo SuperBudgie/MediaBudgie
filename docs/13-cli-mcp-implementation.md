@@ -48,11 +48,11 @@ The MCP server is a trusted local process. The launcher defines its grants; do n
 - Workspace init/open/config validation and discovery of the text and five media libraries.
 - Selective Unicode filename codec and portable collision checks.
 - Natural folder creation, document create/read/list/body/property update; stable UUID and optimistic revision.
-- YAML metadata preservation, local Markdown reference validation for common links/images/definitions and media properties; raw HTML rejected rather than interpreted.
+- YAML metadata preservation, reference safety checks for common links/images/definitions and media properties; ordinary saves tolerate missing targets, while explicit validate checks target existence. Raw HTML remains rejected rather than interpreted.
 - Local asset import/list; no remote URL or storage plugin sync yet.
-- Single cooperating-writer lock and atomic single-document writes. External writers do not honor this lock; race-free hostile filesystem isolation, crash recovery and multi-file transactions remain unimplemented. A leftover lock after a crash must be removed only after confirming no writer remains.
-- Rename/move/delete/copy and backlink rewriting are deliberately not exposed until recoverable multi-file reference maintenance is implemented. No platform publishing or website rendering.
+- Single cooperating-writer lock and atomic single-document writes. External writers do not honor this lock; race-free hostile filesystem isolation and power-loss durability are not guaranteed. Multi-file transactions are not part of the design. A leftover lock after a crash must be removed only after confirming no writer remains; a legacy journal requires recovery with the previous version.
+- Rename/move/delete/copy remain future filesystem-native operations. Trusted reference backlinks and plan-move are optional read-only assistance, not prerequisites for file operations. No platform publishing or website rendering.
 - Configuration templates are placeholders, not a working editor or site theme. Markdown validation does not yet cover every extension and arbitrary CSS/template dependency.
 - Automated unit and MCP in-memory protocol tests are provided; test results must be verified separately.
 
-Next milestone: reference manager and recoverable move/rename, stable agent policies, storage SDK, then shared renderer/editor prototype.
+Next milestone: native file/folder move and rename, copy/trash/restore, stable agent policies, storage SDK, then shared renderer/editor prototype.
