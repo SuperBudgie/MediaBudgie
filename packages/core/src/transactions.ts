@@ -19,13 +19,15 @@ import { assertReferenceTarget, collectReferences, resolveReference } from "./re
 import type { Workspace } from "./workspace.js";
 
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const entrySchema = z.object({
-  path: z.string(),
-  before: z.string(),
-  after: z.string(),
-  beforeRevision: revisionSchema,
-  afterRevision: revisionSchema,
-}).strict();
+const entrySchema = z
+  .object({
+    path: z.string(),
+    before: z.string(),
+    after: z.string(),
+    beforeRevision: revisionSchema,
+    afterRevision: revisionSchema,
+  })
+  .strict();
 const lifecycleEntrySchema = entrySchema.extend({
   before: z.string().nullable(),
   after: z.string().nullable(),
@@ -33,8 +35,16 @@ const lifecycleEntrySchema = entrySchema.extend({
   afterRevision: revisionSchema.nullable(),
 });
 const journalSchema = z.discriminatedUnion("version", [
-  z.object({ version: z.literal(1), id: z.string().uuid(), entries: z.array(entrySchema).min(1) }).strict(),
-  z.object({ version: z.literal(2), id: z.string().uuid(), entries: z.array(lifecycleEntrySchema).min(1) }).strict(),
+  z
+    .object({ version: z.literal(1), id: z.string().uuid(), entries: z.array(entrySchema).min(1) })
+    .strict(),
+  z
+    .object({
+      version: z.literal(2),
+      id: z.string().uuid(),
+      entries: z.array(lifecycleEntrySchema).min(1),
+    })
+    .strict(),
 ]);
 
 type Journal = z.infer<typeof journalSchema>;
@@ -106,9 +116,12 @@ function validateJournal(journal: Journal): void {
   for (const entry of journal.entries) {
     assertDocumentPath(entry.path);
     const key = portableKey(entry.path);
-    if (paths.has(key) || entry.beforeRevision === entry.afterRevision ||
-        sourceRevision(entry.before) !== entry.beforeRevision ||
-        sourceRevision(entry.after) !== entry.afterRevision) {
+    if (
+      paths.has(key) ||
+      entry.beforeRevision === entry.afterRevision ||
+      sourceRevision(entry.before) !== entry.beforeRevision ||
+      sourceRevision(entry.after) !== entry.afterRevision
+    ) {
       throw new Error("Invalid transaction journal");
     }
     paths.add(key);
@@ -130,19 +143,27 @@ interface FileState {
 }
 
 // Exact parent spelling and portable leaf collisions matter even for absence.
-async function exactLeaf(root: string, relative: string): Promise<{ file: string; exists: boolean }> {
+async function exactLeaf(
+  root: string,
+  relative: string,
+): Promise<{ file: string; exists: boolean }> {
   const parts = relativeParts(relative);
   let parent = "";
   for (const part of parts.slice(0, -1)) {
     const names = await fs.readdir(await safePath(root, parent));
-    if (!names.includes(part) || names.filter((name) => portableKey(name) === portableKey(part)).length !== 1) {
+    if (
+      !names.includes(part) ||
+      names.filter((name) => portableKey(name) === portableKey(part)).length !== 1
+    ) {
       throw new Error("Transaction parent unavailable or ambiguous");
     }
     parent = parent ? parent + "/" + part : part;
   }
   const leaf = parts[parts.length - 1]!;
   const directory = await safePath(root, parent);
-  const matches = (await fs.readdir(directory)).filter((name) => portableKey(name) === portableKey(leaf));
+  const matches = (await fs.readdir(directory)).filter(
+    (name) => portableKey(name) === portableKey(leaf),
+  );
   if (matches.length && (matches.length !== 1 || matches[0] !== leaf)) {
     throw new Error("Transaction path has a portable filename conflict");
   }
@@ -153,7 +174,12 @@ function stagePath(journal: Journal, entry: JournalEntry, index: number): string
   return path.posix.dirname(entry.path) + "/.mediabudgie-" + journal.id + "-" + index + ".tmp";
 }
 
-async function inspectState(root: string, journal: Journal, entry: JournalEntry, index: number): Promise<FileState> {
+async function inspectState(
+  root: string,
+  journal: Journal,
+  entry: JournalEntry,
+  index: number,
+): Promise<FileState> {
   const leaf = await exactLeaf(root, entry.path);
   const mayCreate = journal.version === 2 && (entry.before === null || entry.after === null);
   const stage = mayCreate ? await exactLeaf(root, stagePath(journal, entry, index)) : undefined;
@@ -173,18 +199,31 @@ async function inspectState(root: string, journal: Journal, entry: JournalEntry,
   }
   if (stat.nlink !== 1n) {
     // Only the journal's own exclusive-create staging link is recoverable.
-    if (stat.nlink !== 2n || !staged || staged.nlink !== 2n ||
-        staged.dev !== stat.dev || staged.ino !== stat.ino) {
+    if (
+      stat.nlink !== 2n ||
+      !staged ||
+      staged.nlink !== 2n ||
+      staged.dev !== stat.dev ||
+      staged.ino !== stat.ino
+    ) {
       throw new Error("Unsafe transaction file link");
     }
   } else if (staged && staged.nlink !== 1n) {
     throw new Error("Unsafe transaction staging link");
   }
-  const revision = createHash("sha256").update(await fs.readFile(leaf.file)).digest("hex");
+  const revision = createHash("sha256")
+    .update(await fs.readFile(leaf.file))
+    .digest("hex");
   return { revision, stage: staged ? stage!.file : null };
 }
 
-async function expectState(root: string, journal: Journal, entry: JournalEntry, index: number, expected: string | null): Promise<FileState> {
+async function expectState(
+  root: string,
+  journal: Journal,
+  entry: JournalEntry,
+  index: number,
+  expected: string | null,
+): Promise<FileState> {
   const state = await inspectState(root, journal, entry, index);
   if (state.revision !== expected) {
     throw new Error("Transaction revision conflict");
@@ -192,7 +231,13 @@ async function expectState(root: string, journal: Journal, entry: JournalEntry, 
   return state;
 }
 
-async function applyState(root: string, journal: Journal, entry: JournalEntry, index: number, reverse: boolean): Promise<void> {
+async function applyState(
+  root: string,
+  journal: Journal,
+  entry: JournalEntry,
+  index: number,
+  reverse: boolean,
+): Promise<void> {
   const expected = reverse ? entry.afterRevision : entry.beforeRevision;
   const source = reverse ? entry.before : entry.after;
   const state = await expectState(root, journal, entry, index, expected);
@@ -384,10 +429,21 @@ export class TransactionManager {
         const before = previous?.source ?? null;
         const after = change.source;
         if (sourceRevision(before) !== sourceRevision(after)) {
-          entries.push({ path: change.path, before, after, beforeRevision: sourceRevision(before), afterRevision: sourceRevision(after) });
+          entries.push({
+            path: change.path,
+            before,
+            after,
+            beforeRevision: sourceRevision(before),
+            afterRevision: sourceRevision(after),
+          });
         }
       }
-      const initialById = new Map(Array.from(inventory.values(), ({ source }) => [parseMarkdown(source).properties.id, source]));
+      const initialById = new Map(
+        Array.from(inventory.values(), ({ source }) => [
+          parseMarkdown(source).properties.id,
+          source,
+        ]),
+      );
       const finalIds = new Set<string>();
       const finalPaths = new Set<string>();
       for (const [relative, { source }] of final) {
@@ -412,7 +468,10 @@ export class TransactionManager {
           if (target?.startsWith("content/") && !final.has(target)) {
             throw new Error("Missing document reference in final transaction");
           }
-          if (target?.startsWith("assets/") && !(await fs.lstat(await safePath(root, target))).isFile()) {
+          if (
+            target?.startsWith("assets/") &&
+            !(await fs.lstat(await safePath(root, target))).isFile()
+          ) {
             throw new Error("Reference is not a file");
           }
         }
@@ -445,7 +504,11 @@ export class TransactionManager {
         try {
           await rollbackJournal(root, journal);
         } catch (rollbackError) {
-          throw new AggregateError([error, rollbackError], "Transaction failed; recovery required", { cause: rollbackError });
+          throw new AggregateError(
+            [error, rollbackError],
+            "Transaction failed; recovery required",
+            { cause: rollbackError },
+          );
         }
         throw error;
       }

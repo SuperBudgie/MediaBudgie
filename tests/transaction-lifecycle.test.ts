@@ -5,7 +5,15 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { Workspace, ContentService, TransactionManager, newMarkdown, parseMarkdown, editMarkdown, type DocumentChange } from "../packages/core/src/index.js";
+import {
+  Workspace,
+  ContentService,
+  TransactionManager,
+  newMarkdown,
+  parseMarkdown,
+  editMarkdown,
+  type DocumentChange,
+} from "../packages/core/src/index.js";
 import { revisionOf, transactionJournalPath } from "../packages/core/src/filesystem.js";
 
 async function fixture() {
@@ -13,7 +21,7 @@ async function fixture() {
   const workspace = await Workspace.create(root, "Lifecycle");
   const content = new ContentService(workspace);
   const old = await content.create({ title: "Old", type: "article", body: "Original" });
-  const original = "\uFEFF" + await fs.readFile(path.join(root, old.path), "utf8");
+  const original = "\uFEFF" + (await fs.readFile(path.join(root, old.path), "utf8"));
   await fs.writeFile(path.join(root, old.path), original);
   const incoming = await content.create({ title: "Index", type: "article", body: "[Old](Old.md)" });
   const indexSource = await fs.readFile(path.join(root, incoming.path), "utf8");
@@ -21,9 +29,25 @@ async function fixture() {
   const changes: DocumentChange[] = [
     { path: old.path, expectedRevision: revisionOf(original), source: null },
     { path: target, expectedRevision: null, source: original },
-    { path: incoming.path, expectedRevision: incoming.revision, source: editMarkdown(indexSource, "[Old](New.md)") },
+    {
+      path: incoming.path,
+      expectedRevision: incoming.revision,
+      source: editMarkdown(indexSource, "[Old](New.md)"),
+    },
   ];
-  return { root, workspace, content, old, original, incoming, indexSource, target, changes, manager: new TransactionManager(workspace), cleanup: () => fs.rm(root, { recursive: true, force: true }) };
+  return {
+    root,
+    workspace,
+    content,
+    old,
+    original,
+    incoming,
+    indexSource,
+    target,
+    changes,
+    manager: new TransactionManager(workspace),
+    cleanup: () => fs.rm(root, { recursive: true, force: true }),
+  };
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -32,7 +56,11 @@ async function assertOriginals(f: Fixture) {
   assert.equal(await fs.readFile(path.join(f.root, f.old.path), "utf8"), f.original);
   assert.equal(await fs.readFile(path.join(f.root, f.incoming.path), "utf8"), f.indexSource);
   await assert.rejects(fs.stat(path.join(f.root, f.target)), { code: "ENOENT" });
-  assert.ok(!(await fs.readdir(path.join(f.root, "content"))).some((name) => name.startsWith(".mediabudgie-")));
+  assert.ok(
+    !(await fs.readdir(path.join(f.root, "content"))).some((name) =>
+      name.startsWith(".mediabudgie-"),
+    ),
+  );
   assert.deepEqual(await f.manager.status(), { pending: false, locked: false });
 }
 
@@ -70,7 +98,11 @@ function interrupt(f: Fixture, mode: string) {
       process.exitCode = 1;
     }
   `;
-  const child = spawnSync(process.execPath, ["--input-type=module", "-e", script, f.root, JSON.stringify(f.changes), mode], { encoding: "utf8", timeout: 30000 });
+  const child = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", script, f.root, JSON.stringify(f.changes), mode],
+    { encoding: "utf8", timeout: 30000 },
+  );
   assert.equal(child.status, 73, child.stderr);
 }
 
@@ -96,19 +128,38 @@ await test("lifecycle preflight rejects dangling references, duplicate IDs and o
   t.after(f.cleanup);
   await assert.rejects(f.manager.changeDocuments([f.changes[0]!]), /Missing document reference/);
   await assert.rejects(f.manager.changeDocuments([f.changes[1]!]), /Duplicate document ID/);
-  await assert.rejects(f.manager.changeDocuments([{ ...f.changes[1]!, path: "content/Absent/New.md" }, f.changes[0]!, { ...f.changes[2]!, source: editMarkdown(f.indexSource, "[Old](Absent/New.md)") }]));
-  await assert.rejects(f.manager.changeDocuments([{ ...f.changes[1]!, path: "content/old.md" }, f.changes[0]!, f.changes[2]!]), /Duplicate transaction path/);
+  await assert.rejects(
+    f.manager.changeDocuments([
+      { ...f.changes[1]!, path: "content/Absent/New.md" },
+      f.changes[0]!,
+      { ...f.changes[2]!, source: editMarkdown(f.indexSource, "[Old](Absent/New.md)") },
+    ]),
+  );
+  await assert.rejects(
+    f.manager.changeDocuments([
+      { ...f.changes[1]!, path: "content/old.md" },
+      f.changes[0]!,
+      f.changes[2]!,
+    ]),
+    /Duplicate transaction path/,
+  );
   await fs.mkdir(path.join(f.root, f.target));
   await assert.rejects(f.manager.changeDocuments(f.changes), /Unsafe transaction file/);
   await fs.rmdir(path.join(f.root, f.target));
   await assertOriginals(f);
   const fresh = newMarkdown({ ...parseMarkdown(f.original).properties, id: randomUUID() }, "Fresh");
-  assert.equal((await f.manager.changeDocuments([{ path: f.target, expectedRevision: null, source: fresh }])).documents, 1);
-  await f.manager.changeDocuments([{ path: f.target, expectedRevision: revisionOf(fresh), source: null }]);
+  assert.equal(
+    (await f.manager.changeDocuments([{ path: f.target, expectedRevision: null, source: fresh }]))
+      .documents,
+    1,
+  );
+  await f.manager.changeDocuments([
+    { path: f.target, expectedRevision: revisionOf(fresh), source: null },
+  ]);
   await assertOriginals(f);
 });
 
-await test("lifecycle recovery handles crashes before and after exclusive linking", async (t) => {
+await test("lifecycle recovery handles crashes before and after exclusive linking", async () => {
   for (const mode of ["after-remove", "before-link", "after-link", "after-stage-cleanup"]) {
     const f = await fixture();
     try {
@@ -158,9 +209,22 @@ await test("version-one replacement journals remain recoverable", async (t) => {
   t.after(f.cleanup);
   const after = editMarkdown(f.original, "Interrupted");
   await fs.writeFile(path.join(f.root, f.old.path), after);
-  await fs.writeFile(path.join(f.root, transactionJournalPath), JSON.stringify({
-    version: 1, id: randomUUID(), entries: [{ path: f.old.path, before: f.original, after, beforeRevision: revisionOf(f.original), afterRevision: revisionOf(after) }],
-  }));
+  await fs.writeFile(
+    path.join(f.root, transactionJournalPath),
+    JSON.stringify({
+      version: 1,
+      id: randomUUID(),
+      entries: [
+        {
+          path: f.old.path,
+          before: f.original,
+          after,
+          beforeRevision: revisionOf(f.original),
+          afterRevision: revisionOf(after),
+        },
+      ],
+    }),
+  );
   await f.manager.recover();
   await assertOriginals(f);
 });
