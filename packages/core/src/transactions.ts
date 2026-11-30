@@ -1,6 +1,6 @@
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ContentService } from "./content.js";
 import { parseMarkdown } from "./document.js";
@@ -15,29 +15,40 @@ import {
   transactionJournalPath,
   withWriteLock,
 } from "./filesystem.js";
-import { assertReferenceTarget, validateReferences } from "./references.js";
+import { assertReferenceTarget, collectReferences, resolveReference } from "./references.js";
 import type { Workspace } from "./workspace.js";
 
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const entrySchema = z
-  .object({
-    path: z.string(),
-    before: z.string(),
-    after: z.string(),
-    beforeRevision: revisionSchema,
-    afterRevision: revisionSchema,
-  })
-  .strict();
-const journalSchema = z
-  .object({
-    version: z.literal(1),
-    id: z.string().uuid(),
-    entries: z.array(entrySchema).min(1),
-  })
-  .strict();
+const entrySchema = z.object({
+  path: z.string(),
+  before: z.string(),
+  after: z.string(),
+  beforeRevision: revisionSchema,
+  afterRevision: revisionSchema,
+}).strict();
+const lifecycleEntrySchema = entrySchema.extend({
+  before: z.string().nullable(),
+  after: z.string().nullable(),
+  beforeRevision: revisionSchema.nullable(),
+  afterRevision: revisionSchema.nullable(),
+});
+const journalSchema = z.discriminatedUnion("version", [
+  z.object({ version: z.literal(1), id: z.string().uuid(), entries: z.array(entrySchema).min(1) }).strict(),
+  z.object({ version: z.literal(2), id: z.string().uuid(), entries: z.array(lifecycleEntrySchema).min(1) }).strict(),
+]);
 
 type Journal = z.infer<typeof journalSchema>;
-type JournalEntry = z.infer<typeof entrySchema>;
+type JournalEntry = z.infer<typeof lifecycleEntrySchema>;
+
+/**
+ * Trusted file lifecycle change. Null expected revision means absence;
+ * null source means removal. Both cannot be null.
+ */
+export interface DocumentChange {
+  path: string;
+  expectedRevision: string | null;
+  source: string | null;
+}
 
 /** Replacement of an existing Markdown file at an expected byte revision. */
 export interface DocumentReplacement {
@@ -61,14 +72,19 @@ export interface TransactionStatus {
 function assertDocumentPath(relative: string): void {
   assertReferenceTarget(relative);
   if (!relative.startsWith("content/")) {
-    throw new Error("Transaction requires an existing Markdown document");
+    throw new Error("Transaction requires a Markdown document path");
   }
 }
 
-function assertReplacement(before: string, after: string): void {
-  if (Buffer.from(after, "utf8").toString("utf8") !== after) {
+function assertSource(source: string): void {
+  if (Buffer.from(source, "utf8").toString("utf8") !== source) {
     throw new Error("Replacement contains invalid Unicode");
   }
+  parseMarkdown(source);
+}
+
+function assertReplacement(before: string, after: string): void {
+  assertSource(after);
   const original = parseMarkdown(before).properties;
   const proposed = parseMarkdown(after).properties;
   if (
@@ -81,35 +97,131 @@ function assertReplacement(before: string, after: string): void {
   }
 }
 
+function sourceRevision(source: string | null): string | null {
+  return source === null ? null : revisionOf(source);
+}
+
 function validateJournal(journal: Journal): void {
   const paths = new Set<string>();
   for (const entry of journal.entries) {
     assertDocumentPath(entry.path);
     const key = portableKey(entry.path);
-    if (
-      paths.has(key) ||
-      entry.beforeRevision === entry.afterRevision ||
-      revisionOf(entry.before) !== entry.beforeRevision ||
-      revisionOf(entry.after) !== entry.afterRevision
-    ) {
+    if (paths.has(key) || entry.beforeRevision === entry.afterRevision ||
+        sourceRevision(entry.before) !== entry.beforeRevision ||
+        sourceRevision(entry.after) !== entry.afterRevision) {
       throw new Error("Invalid transaction journal");
     }
     paths.add(key);
-    assertReplacement(entry.before, entry.after);
+    if (entry.before !== null) {
+      assertSource(entry.before);
+    }
+    if (entry.after !== null) {
+      assertSource(entry.after);
+    }
+    if (entry.before !== null && entry.after !== null) {
+      assertReplacement(entry.before, entry.after);
+    }
   }
 }
 
-// Exact path spelling matters for recovery on case-insensitive filesystems.
-async function readExact(root: string, relative: string): Promise<string> {
+interface FileState {
+  revision: string | null;
+  stage: string | null;
+}
+
+// Exact parent spelling and portable leaf collisions matter even for absence.
+async function exactLeaf(root: string, relative: string): Promise<{ file: string; exists: boolean }> {
+  const parts = relativeParts(relative);
   let parent = "";
-  for (const part of relativeParts(relative)) {
-    const directory = await safePath(root, parent);
-    if (!(await fs.readdir(directory)).includes(part)) {
-      throw new Error("Transaction path no longer exists with its original spelling");
+  for (const part of parts.slice(0, -1)) {
+    const names = await fs.readdir(await safePath(root, parent));
+    if (!names.includes(part) || names.filter((name) => portableKey(name) === portableKey(part)).length !== 1) {
+      throw new Error("Transaction parent unavailable or ambiguous");
     }
     parent = parent ? parent + "/" + part : part;
   }
-  return readText(root, relative);
+  const leaf = parts[parts.length - 1]!;
+  const directory = await safePath(root, parent);
+  const matches = (await fs.readdir(directory)).filter((name) => portableKey(name) === portableKey(leaf));
+  if (matches.length && (matches.length !== 1 || matches[0] !== leaf)) {
+    throw new Error("Transaction path has a portable filename conflict");
+  }
+  return { file: path.join(directory, leaf), exists: matches.length === 1 };
+}
+
+function stagePath(journal: Journal, entry: JournalEntry, index: number): string {
+  return path.posix.dirname(entry.path) + "/.mediabudgie-" + journal.id + "-" + index + ".tmp";
+}
+
+async function inspectState(root: string, journal: Journal, entry: JournalEntry, index: number): Promise<FileState> {
+  const leaf = await exactLeaf(root, entry.path);
+  const mayCreate = journal.version === 2 && (entry.before === null || entry.after === null);
+  const stage = mayCreate ? await exactLeaf(root, stagePath(journal, entry, index)) : undefined;
+  const staged = stage?.exists ? await fs.lstat(stage.file, { bigint: true }) : undefined;
+  if (staged && (!staged.isFile() || staged.nlink > 2n || staged.nlink < 1n)) {
+    throw new Error("Unsafe transaction staging entry");
+  }
+  if (!leaf.exists) {
+    if (staged && staged.nlink !== 1n) {
+      throw new Error("Unsafe transaction staging link");
+    }
+    return { revision: null, stage: staged ? stage!.file : null };
+  }
+  const stat = await fs.lstat(leaf.file, { bigint: true });
+  if (!stat.isFile()) {
+    throw new Error("Unsafe transaction file entry");
+  }
+  if (stat.nlink !== 1n) {
+    // Only the journal's own exclusive-create staging link is recoverable.
+    if (stat.nlink !== 2n || !staged || staged.nlink !== 2n ||
+        staged.dev !== stat.dev || staged.ino !== stat.ino) {
+      throw new Error("Unsafe transaction file link");
+    }
+  } else if (staged && staged.nlink !== 1n) {
+    throw new Error("Unsafe transaction staging link");
+  }
+  const revision = createHash("sha256").update(await fs.readFile(leaf.file)).digest("hex");
+  return { revision, stage: staged ? stage!.file : null };
+}
+
+async function expectState(root: string, journal: Journal, entry: JournalEntry, index: number, expected: string | null): Promise<FileState> {
+  const state = await inspectState(root, journal, entry, index);
+  if (state.revision !== expected) {
+    throw new Error("Transaction revision conflict");
+  }
+  return state;
+}
+
+async function applyState(root: string, journal: Journal, entry: JournalEntry, index: number, reverse: boolean): Promise<void> {
+  const expected = reverse ? entry.afterRevision : entry.beforeRevision;
+  const source = reverse ? entry.before : entry.after;
+  const state = await expectState(root, journal, entry, index, expected);
+  if (state.stage !== null) {
+    throw new Error("Unexpected transaction staging file");
+  }
+  if (source === null) {
+    await fs.unlink(await safePath(root, entry.path));
+  } else if (expected !== null) {
+    await atomicWrite(root, entry.path, source, expected);
+  } else {
+    // Stage under a deterministic journal-owned name, then link exclusively.
+    // If the process stops after link but before unlink, recovery recognizes
+    // the two names of the same inode without relaxing the normal path guard.
+    const temporary = await safePath(root, stagePath(journal, entry, index), true);
+    const handle = await fs.open(temporary, "wx", 0o600);
+    try {
+      await handle.writeFile(source, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    const leaf = await exactLeaf(root, entry.path);
+    if (leaf.exists) {
+      throw new Error("Transaction destination already exists");
+    }
+    await fs.link(temporary, leaf.file);
+    await fs.unlink(temporary);
+  }
 }
 
 async function publishJournal(root: string, journal: Journal): Promise<void> {
@@ -145,48 +257,46 @@ async function readJournal(root: string): Promise<Journal> {
   return journal;
 }
 
-async function checkStates(root: string, journal: Journal): Promise<Map<string, string>> {
-  const states = new Map<string, string>();
-  // Validate every entry before attempting any rollback. Never overwrite an
-  // unexpected external revision, even if earlier entries are recoverable.
-  for (const entry of journal.entries) {
-    const current = revisionOf(await readExact(root, entry.path));
-    if (current !== entry.beforeRevision && current !== entry.afterRevision) {
+async function rollbackJournal(root: string, journal: Journal): Promise<void> {
+  const states: FileState[] = [];
+  // Check the entire batch before touching any files or staging links.
+  for (const [index, entry] of journal.entries.entries()) {
+    const state = await inspectState(root, journal, entry, index);
+    if (state.revision !== entry.beforeRevision && state.revision !== entry.afterRevision) {
       throw new Error("Transaction recovery conflict; unexpected document revision");
     }
-    states.set(entry.path, current);
+    states.push(state);
   }
-  return states;
-}
-
-async function rollbackJournal(root: string, journal: Journal): Promise<void> {
-  const states = await checkStates(root, journal);
-  for (const entry of [...journal.entries].reverse()) {
-    if (states.get(entry.path) === entry.afterRevision) {
-      // Recheck exact spelling immediately before each write as well.
-      if (revisionOf(await readExact(root, entry.path)) !== entry.afterRevision) {
-        throw new Error("Transaction recovery conflict; unexpected document revision");
-      }
-      await atomicWrite(root, entry.path, entry.before, entry.afterRevision);
+  for (const [index, entry] of journal.entries.entries()) {
+    const state = await expectState(root, journal, entry, index, states[index]!.revision);
+    if (state.stage !== null) {
+      await fs.unlink(state.stage);
     }
   }
-  for (const entry of journal.entries) {
-    if (revisionOf(await readExact(root, entry.path)) !== entry.beforeRevision) {
-      throw new Error("Transaction recovery conflict; rollback incomplete");
+  for (let index = journal.entries.length - 1; index >= 0; index--) {
+    const entry = journal.entries[index]!;
+    if (states[index]!.revision === entry.afterRevision) {
+      await applyState(root, journal, entry, index, true);
+    }
+  }
+  for (const [index, entry] of journal.entries.entries()) {
+    const state = await expectState(root, journal, entry, index, entry.beforeRevision);
+    if (state.stage !== null) {
+      throw new Error("Transaction rollback incomplete");
     }
   }
   await fs.unlink(await safePath(root, transactionJournalPath));
 }
 
 /**
- * Recoverable batches of replacements of existing local Markdown documents.
+ * Recoverable batches of local Markdown file changes.
  *
  * @remarks Trusted Core callers only. Not an Agent/MCP or arbitrary file API.
  * A complete private journal is published before the first source mutation;
  * an active journal always means rollback, not roll-forward. Cooperative
  * writes are blocked until recovery. Readers and external writers are not
  * isolated, and directory durability on power loss is not guaranteed.
- * Creation, deletion, moves and binary assets require a later transaction API.
+ * Lifecycle changes are a trusted primitive, not a complete domain move or delete service.
  */
 export class TransactionManager {
   constructor(private readonly workspace: Workspace) {}
@@ -215,7 +325,7 @@ export class TransactionManager {
    * Applies a batch of existing-document replacements or rolls it back.
    *
    * @remarks The trusted caller supplies complete validated source proposals.
-   * The manager rechecks the entire document inventory, expected revisions,
+   * The manager rechecks the entire final document inventory, expected revisions,
    * identity, publication metadata and supported local references under the
    * cooperative lock. No-op replacements are omitted from the journal.
    * @param replacements - Unique exact document paths and expected revisions.
@@ -223,78 +333,119 @@ export class TransactionManager {
    * @throws Error on invalid input, revision conflict, commit failure or incomplete recovery.
    */
   async replaceDocuments(replacements: readonly DocumentReplacement[]): Promise<TransactionResult> {
-    // Defensive copy before awaiting the lock; caller-owned objects are mutable.
-    const requested = replacements.map((replacement) => ({ ...replacement }));
+    return this.changeDocuments(replacements.map((replacement) => ({ ...replacement })));
+  }
+
+  /**
+   * Applies existing-file replacements, exclusive creations and removals.
+   *
+   * @remarks Trusted internal primitive only. Checks the final Markdown
+   * inventory and reference closure, but not theme or configuration dependencies.
+   * New identities must be private; retained identities preserve protected
+   * metadata. Parent directories must already exist. No case-only relocations.
+   * @param changes - Unique canonical paths with expected and desired states.
+   * @returns Transaction identity and number of changed paths.
+   * @throws Error on invalid input, conflicts, failed commit or incomplete recovery.
+   */
+  async changeDocuments(changes: readonly DocumentChange[]): Promise<TransactionResult> {
+    const requested = changes.map((change) => ({ ...change }));
     const root = this.workspace.root;
     return withWriteLock(root, async () => {
       const inventory = new Map<string, { source: string; revision: string }>();
       for await (const { document, source } of new ContentService(this.workspace).readSources()) {
         inventory.set(document.path, { source, revision: document.revision });
       }
+      const final = new Map(inventory);
       const paths = new Set<string>();
       const entries: JournalEntry[] = [];
-      for (const replacement of requested) {
-        assertDocumentPath(replacement.path);
-        const key = portableKey(replacement.path);
+      for (const change of requested) {
+        assertDocumentPath(change.path);
+        const key = portableKey(change.path);
         if (paths.has(key)) {
           throw new Error("Duplicate transaction path");
         }
         paths.add(key);
-        const previous = inventory.get(replacement.path);
-        if (!previous || previous.revision !== replacement.expectedRevision) {
+        const previous = inventory.get(change.path);
+        if ((previous?.revision ?? null) !== change.expectedRevision) {
           throw new Error("Transaction revision conflict");
         }
-        assertReplacement(previous.source, replacement.source);
-        const parsed = parseMarkdown(replacement.source);
-        await validateReferences(root, replacement.path, parsed.body, parsed.properties);
-        const afterRevision = revisionOf(replacement.source);
-        if (previous.revision !== afterRevision) {
-          entries.push({
-            path: replacement.path,
-            before: previous.source,
-            after: replacement.source,
-            beforeRevision: previous.revision,
-            afterRevision,
-          });
+        if (change.source === null && !previous) {
+          throw new Error("Cannot remove an absent document");
+        }
+        if (change.source !== null) {
+          assertSource(change.source);
+          if (previous) {
+            assertReplacement(previous.source, change.source);
+          }
+          final.set(change.path, { source: change.source, revision: revisionOf(change.source) });
+        } else {
+          final.delete(change.path);
+        }
+        const before = previous?.source ?? null;
+        const after = change.source;
+        if (sourceRevision(before) !== sourceRevision(after)) {
+          entries.push({ path: change.path, before, after, beforeRevision: sourceRevision(before), afterRevision: sourceRevision(after) });
         }
       }
-      const journal: Journal = { version: 1, id: randomUUID(), entries };
+      const initialById = new Map(Array.from(inventory.values(), ({ source }) => [parseMarkdown(source).properties.id, source]));
+      const finalIds = new Set<string>();
+      const finalPaths = new Set<string>();
+      for (const [relative, { source }] of final) {
+        const key = portableKey(relative);
+        if (finalPaths.has(key)) {
+          throw new Error("Portable filename conflict");
+        }
+        finalPaths.add(key);
+        const { properties, body } = parseMarkdown(source);
+        if (finalIds.has(properties.id)) {
+          throw new Error("Duplicate document ID in final transaction");
+        }
+        finalIds.add(properties.id);
+        const prior = initialById.get(properties.id);
+        if (prior !== undefined) {
+          assertReplacement(prior, source);
+        } else if (properties.visibility !== "private" || properties.published_at !== undefined) {
+          throw new Error("New transaction documents must be private and unpublished");
+        }
+        for (const reference of collectReferences(body, properties)) {
+          const target = resolveReference(relative, reference);
+          if (target?.startsWith("content/") && !final.has(target)) {
+            throw new Error("Missing document reference in final transaction");
+          }
+          if (target?.startsWith("assets/") && !(await fs.lstat(await safePath(root, target))).isFile()) {
+            throw new Error("Reference is not a file");
+          }
+        }
+      }
+      const journal: Journal = { version: 2, id: randomUUID(), entries };
       const result = { id: journal.id, documents: entries.length };
       if (!entries.length) {
         return result;
       }
       validateJournal(journal);
-      for (const entry of entries) {
-        if (revisionOf(await readExact(root, entry.path)) !== entry.beforeRevision) {
-          throw new Error("Transaction revision conflict");
+      for (const [index, entry] of entries.entries()) {
+        const state = await expectState(root, journal, entry, index, entry.beforeRevision);
+        if (state.stage !== null) {
+          throw new Error("Unexpected transaction staging file");
         }
       }
       await publishJournal(root, journal);
       try {
-        for (const entry of entries) {
-          if (revisionOf(await readExact(root, entry.path)) !== entry.beforeRevision) {
-            throw new Error("Transaction revision conflict");
-          }
-          await atomicWrite(root, entry.path, entry.after, entry.beforeRevision);
+        for (const [index, entry] of entries.entries()) {
+          await applyState(root, journal, entry, index, false);
         }
-        for (const entry of entries) {
-          if (revisionOf(await readExact(root, entry.path)) !== entry.afterRevision) {
-            throw new Error("Transaction revision conflict");
+        for (const [index, entry] of entries.entries()) {
+          const state = await expectState(root, journal, entry, index, entry.afterRevision);
+          if (state.stage !== null) {
+            throw new Error("Transaction staging cleanup incomplete");
           }
         }
-        // Journal removal is the commit point.
         await fs.unlink(await safePath(root, transactionJournalPath));
       } catch (error) {
         try {
           await rollbackJournal(root, journal);
         } catch (rollbackError) {
-          throw new AggregateError(
-            [error, rollbackError],
-            "Transaction failed; recovery required",
-            {
-              cause: rollbackError,
-            },
-          );
+          throw new AggregateError([error, rollbackError], "Transaction failed; recovery required", { cause: rollbackError });
         }
         throw error;
       }
