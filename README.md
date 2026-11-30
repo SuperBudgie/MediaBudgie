@@ -44,13 +44,9 @@ See [coding standards](docs/14-coding-standards.md) for formatting, linting and 
 
 See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent, native read-only workspace tools and model setup.
 
-## Reference management
+## File management and references
 
-See [Reference Manager](docs/18-reference-manager.md) for trusted backlinks and read-only relocation plans.
-
-## Recoverable transactions
-
-See [Recoverable transactions](docs/19-transactions.md) for the Core replacement journal and trusted CLI recovery commands.
+MediaBudgie uses standard relative Markdown links, immutable imported media, atomic single-file writes and author-managed references. Backlinks and link-migration previews are optional assistance, not prerequisites for file operations. See [Reference Manager](docs/18-reference-manager.md) and [File safety and legacy recovery](docs/19-transactions.md).
 
 ## Development language
 

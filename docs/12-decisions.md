@@ -21,7 +21,7 @@ Latest explicit requirements take precedence over previous proposals.
 | D13 | Per-document/per-channel templates default to workspace website styling |
 | D14 | Workspace header/footer/sidebar and directory collection templates |
 | D15 | Unified user/agent authorization with document-level none/read/write |
-| D16 | English is the official development and documentation language; multilingual user content is supported | 
+| D16 | English is the official development and documentation language; multilingual user content is supported |
 | D17 | Adopt Mastra as the embedded Agent framework; keep Core and external MCP independent of it |
 | D18 | Use filesystem-native operations, atomic single-file writes and a cooperative write lock; no general-purpose multi-file transaction engine or referential integrity guarantee. Optional reference tools use independent revision-checked saves. |
 
