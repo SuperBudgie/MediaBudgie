@@ -4,6 +4,7 @@ import {
   AssetService,
   ContentService,
   ReferenceManager,
+  TransactionManager,
   Workspace,
   contentTypes,
   type ContentType,
@@ -192,6 +193,24 @@ function registerReferenceCommands(program: Command): void {
     });
 }
 
+function registerTransactionCommands(program: Command): void {
+  const transaction = program
+    .command("transaction")
+    .description("Inspect or recover interrupted document transactions");
+  transaction
+    .command("status")
+    .description("Report pending journal and write lock presence")
+    .action(async () => {
+      printJson(await new TransactionManager(await openWorkspace(program)).status());
+    });
+  transaction
+    .command("recover")
+    .description("Roll back an interrupted transaction; never steals a lock")
+    .action(async () => {
+      printJson(await new TransactionManager(await openWorkspace(program)).recover());
+    });
+}
+
 function registerAssetCommands(program: Command): void {
   const asset = program.command("asset").description("Manage local media resources");
   asset
@@ -288,6 +307,7 @@ export function createProgram(): Command {
   registerContentCommands(program);
   registerAssetCommands(program);
   registerReferenceCommands(program);
+  registerTransactionCommands(program);
   registerMcpCommand(program);
   registerAgentCommand(program);
   return program;
