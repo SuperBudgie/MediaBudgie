@@ -1,0 +1,22 @@
+name: Validate simplified file management
+on:
+  push:
+    branches: [feat/simplify-file-management]
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event.head_commit.message == 'Validate simplified file management'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run format
+      - name: Export normalized source
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; for (const path of ["packages/core/src/filesystem.ts","packages/core/src/references.ts","packages/core/src/content.ts","packages/core/src/index.ts","packages/cli/src/program.ts","tests/core.test.ts","tests/cli.test.ts","packages/core/src/reference-manager.ts"]) console.log("NORMALIZED:" + JSON.stringify({path, content: fs.readFileSync(path, "utf8")}))'
+      - run: npm run check

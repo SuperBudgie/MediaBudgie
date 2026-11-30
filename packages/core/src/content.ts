@@ -326,7 +326,8 @@ export class ContentService {
    *
    * @param input - Document creation parameters.
    * @returns Persisted document and revision.
-   * @throws Error if the destination, content or references are invalid.
+   * @remarks Missing reference targets do not prevent saving a draft.
+   * @throws Error if the destination, content or reference safety checks fail.
    */
   async create(input: CreateDocumentInput): Promise<Document> {
     return withWriteLock(this.workspace.root, async () => {
@@ -346,7 +347,7 @@ export class ContentService {
       if (input.agent) {
         assertNoNewLocalReferences(relative, "", body);
       }
-      await validateReferences(this.workspace.root, relative, body, properties);
+      await validateReferences(this.workspace.root, relative, body, properties, true);
       await atomicWrite(this.workspace.root, relative, newMarkdown(properties, body));
       return this.readPath(relative);
     });
@@ -386,7 +387,7 @@ export class ContentService {
         // Never resolve an ungranted newly supplied local path as an existence oracle.
         assertNoNewLocalReferences(doc.path, doc.body, parsed.body);
       } else {
-        await validateReferences(this.workspace.root, doc.path, parsed.body, parsed.properties);
+        await validateReferences(this.workspace.root, doc.path, parsed.body, parsed.properties, true);
       }
       await atomicWrite(this.workspace.root, doc.path, updated, input.revision);
       return this.readPath(doc.path);
@@ -394,9 +395,10 @@ export class ContentService {
   }
 
   /**
-   * Validates documents, supported references and storage descriptors.
+   * Explicitly checks documents, reference targets and storage descriptors.
    *
    * @returns Counts of validated documents and libraries.
+   * @remarks This strict diagnostic is not required for ordinary saves.
    * @throws Error if validation fails.
    */
   async validate(): Promise<{ documents: number; libraries: number }> {

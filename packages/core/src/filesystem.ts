@@ -120,26 +120,19 @@ export async function readText(root: string, relative: string): Promise<string> 
   }
 }
 
-/** Private recovery journal; matches the workspace's existing runtime ignore pattern. */
-export const transactionJournalPath = ".mediabudgie-transaction.tmp";
-
-/**
- * Checks for a pending transaction, including invalid or unsafe journal entries.
- *
- * @param root - Canonical workspace root.
- * @returns Whether a recovery journal exists.
- * @throws Error if the directory cannot be inspected.
- */
-export async function hasPendingTransaction(root: string): Promise<boolean> {
+// Compatibility guard for workspaces opened by the retired transaction engine.
+// Never discard a pending journal or bypass this check. The old version can
+// recover it without requiring the current Core to retain the journal engine.
+async function assertNoLegacyJournal(root: string): Promise<void> {
   try {
-    await fs.lstat(path.join(root, transactionJournalPath));
-    return true;
+    await fs.lstat(path.join(root, ".mediabudgie-transaction.tmp"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
+      return;
     }
     throw error;
   }
+  throw new Error("Legacy transaction journal present; recover with the previous version before writing (see docs/19-transactions.md)");
 }
 
 // Serialize cooperating writers with a workspace lock. A stale lock is never
@@ -151,15 +144,10 @@ export async function hasPendingTransaction(root: string): Promise<boolean> {
  * @typeParam T - Protected operation result type.
  * @param root - Trusted workspace root.
  * @param task - Operation to run while holding the lock.
- * @param recovery - Bypass the pending-journal guard only for trusted recovery.
  * @returns The operation result.
  * @throws Error if locking or the task fails.
  */
-export async function withWriteLock<T>(
-  root: string,
-  task: () => Promise<T>,
-  recovery = false,
-): Promise<T> {
+export async function withWriteLock<T>(root: string, task: () => Promise<T>): Promise<T> {
   const lock = path.join(root, ".mediabudgie-write.lock");
   const handle = await fs.open(lock, "wx", 0o600).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "EEXIST") {
@@ -169,9 +157,7 @@ export async function withWriteLock<T>(
   });
   try {
     await handle.writeFile(String(process.pid));
-    if (!recovery && (await hasPendingTransaction(root))) {
-      throw new Error("Workspace requires transaction recovery");
-    }
+    await assertNoLegacyJournal(root);
     return await task();
   } finally {
     await handle.close();
