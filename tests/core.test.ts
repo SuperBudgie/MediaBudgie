@@ -269,7 +269,11 @@ await test("missing author-managed references do not block independent saves", a
   assert.equal(updated.properties.cover, "../assets/images/cover.png");
   await assert.rejects(f.service.validate(), { code: "ENOENT" });
   await assert.rejects(
-    f.service.update(doc.id, { revision: updated.revision, agent: true, body: updated.body + "\n[New](New.md)" }),
+    f.service.update(doc.id, {
+      revision: updated.revision,
+      agent: true,
+      body: updated.body + "\n[New](New.md)",
+    }),
     /New local references/,
   );
   const agentEdit = await f.service.update(doc.id, {
@@ -289,14 +293,22 @@ await test("authoring still rejects unsafe existing reference targets", async (t
   t.after(f.cleanup);
   await fs.mkdir(path.join(f.root, "assets/images/folder.png"));
   await assert.rejects(
-    f.service.create({ title: "Folder link", type: "article", body: "![Folder](../assets/images/folder.png)" }),
+    f.service.create({
+      title: "Folder link",
+      type: "article",
+      body: "![Folder](../assets/images/folder.png)",
+    }),
     /not a file/,
   );
   const source = path.join(f.root, "source.png");
   await fs.writeFile(source, "fixture");
   await fs.link(source, path.join(f.root, "assets/images/hard.png"));
   await assert.rejects(
-    f.service.create({ title: "Hard link", type: "article", body: "![Hard](../assets/images/hard.png)" }),
+    f.service.create({
+      title: "Hard link",
+      type: "article",
+      body: "![Hard](../assets/images/hard.png)",
+    }),
     /Unsupported filesystem entry/,
   );
 });
@@ -318,7 +330,10 @@ await test("legacy journal blocks writes without modifying recovery data", async
   await assert.rejects(f.service.createFolder("", "Blocked"), /Legacy transaction journal present/);
   const source = path.join(f.root, "asset.png");
   await fs.writeFile(source, "fixture");
-  await assert.rejects(new AssetService(f.workspace).import(source), /Legacy transaction journal present/);
+  await assert.rejects(
+    new AssetService(f.workspace).import(source),
+    /Legacy transaction journal present/,
+  );
   assert.equal(await fs.readFile(journal, "utf8"), "legacy recovery data");
   assert.equal((await f.service.read(doc.id)).revision, doc.revision);
   await assert.rejects(fs.stat(path.join(f.root, ".mediabudgie-write.lock")), { code: "ENOENT" });

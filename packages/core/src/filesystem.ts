@@ -132,7 +132,9 @@ async function assertNoLegacyJournal(root: string): Promise<void> {
     }
     throw error;
   }
-  throw new Error("Legacy transaction journal present; recover with the previous version before writing (see docs/19-transactions.md)");
+  throw new Error(
+    "Legacy transaction journal present; recover with the previous version before writing (see docs/19-transactions.md)",
+  );
 }
 
 // Serialize cooperating writers with a workspace lock. A stale lock is never

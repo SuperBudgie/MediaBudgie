@@ -387,7 +387,13 @@ export class ContentService {
         // Never resolve an ungranted newly supplied local path as an existence oracle.
         assertNoNewLocalReferences(doc.path, doc.body, parsed.body);
       } else {
-        await validateReferences(this.workspace.root, doc.path, parsed.body, parsed.properties, true);
+        await validateReferences(
+          this.workspace.root,
+          doc.path,
+          parsed.body,
+          parsed.properties,
+          true,
+        );
       }
       await atomicWrite(this.workspace.root, doc.path, updated, input.revision);
       return this.readPath(doc.path);
