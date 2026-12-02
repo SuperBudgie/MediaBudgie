@@ -46,7 +46,7 @@ See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent
 
 ## File management and references
 
-MediaBudgie uses standard relative Markdown links, immutable imported media, atomic single-file writes and author-managed references. Backlinks and link-migration previews are optional assistance, not prerequisites for file operations. See [Reference Manager](docs/18-reference-manager.md) and [File safety and legacy recovery](docs/19-transactions.md).
+MediaBudgie uses standard relative Markdown links, immutable imported media, atomic single-file writes and author-managed references. Backlink lookup and explicit reference validation are optional authoring assistance, not prerequisites for file operations. Link migration is deferred. See [Reference Manager](docs/18-reference-manager.md) and [File safety and legacy recovery](docs/19-transactions.md).
 
 ## Development language
 

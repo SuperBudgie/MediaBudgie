@@ -61,18 +61,30 @@ await test("CLI help, validation and JSON command flow", async (t) => {
   );
   assert.equal(updated.body, "Updated");
   assert.equal(json<{ valid: boolean }>("--workspace", root, "validate").valid, true);
-  const plan = json<{ documents: { id: string; to: string }[] }>(
+  const incoming = json<Document>(
+    "--workspace",
+    root,
+    "content",
+    "create",
+    "--title",
+    "Index",
+    "--type",
+    "article",
+    "--body",
+    "[Guide](Knowledge/What%20is%20AI%253F.md)",
+  );
+  const backlinks = json<{ documentId: string; documentPath: string }[]>(
     "--workspace",
     root,
     "reference",
-    "plan-move",
-    "--from",
+    "backlinks",
+    "--target",
     doc.path,
-    "--to",
-    "content/Renamed.md",
   );
-  assert.equal(plan.documents[0]!.id, doc.id);
-  assert.equal(plan.documents[0]!.to, "content/Renamed.md");
+  assert.equal(backlinks.length, 1);
+  assert.equal(backlinks[0]!.documentId, incoming.id);
+  assert.equal(backlinks[0]!.documentPath, incoming.path);
+  assert.doesNotMatch(cli("reference", "--help").stdout, /plan-move/);
   assert.equal(
     json<Document>("--workspace", root, "content", "read", "--id", doc.id).path,
     doc.path,

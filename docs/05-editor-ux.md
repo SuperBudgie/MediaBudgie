@@ -47,4 +47,4 @@ A virtual view lists actual public publication events from channel plugins, sort
 
 Test keyboard navigation, accessible icon labels, RTL names, narrow windows, tree drag/drop, multilingual filenames, autosave offline, conflict handling, read-only previews and permission-filtered content. This is an interaction specification, not an implemented prototype.
 
-File and folder moves or renames do not automatically rewrite relative links. Authors can use optional backlinks or broken-link diagnostics. Imported media is immutable; import replacements under new names and optionally migrate selected references using independent saves.
+File and folder moves or renames do not automatically rewrite relative links. Authors can use optional backlinks or broken-link diagnostics. Imported media is immutable; import replacements under new names and, once optional migration assistance is implemented, migrate selected references using independent saves.
