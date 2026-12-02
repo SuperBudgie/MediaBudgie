@@ -128,7 +128,7 @@ function registerWorkspaceCommands(program: Command): void {
     .option("--title <title>", "New display title")
     .action(async (options: MoveDestination & { path: string }) => {
       const content = new ContentService(await openWorkspace(program));
-      printJson({ path: await content.moveFolder(options.path, options) });
+      printJson(await content.moveFolder(options.path, options));
     });
 }
 

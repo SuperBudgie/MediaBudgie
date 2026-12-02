@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { createProgram } from "../packages/cli/src/program.js";
-import type { Document } from "../packages/core/src/index.js";
+import type { Document, MoveResult } from "../packages/core/src/index.js";
 
 const entry = fileURLToPath(new URL("../packages/cli/src/main.js", import.meta.url));
 
@@ -209,7 +209,7 @@ await test("CLI native document and folder relocation", async (t) => {
     "--body",
     "[Missing](Missing.md)",
   );
-  const moved = json<Document>(
+  const moved = json<Document & MoveResult>(
     "--workspace",
     root,
     "content",
@@ -226,6 +226,7 @@ await test("CLI native document and folder relocation", async (t) => {
     "New guide",
   );
   assert.equal(moved.path, "content/Guides/New guide.md");
+  assert.equal(moved.pathConfirmed, true);
   assert.equal(moved.revision, doc.revision);
   assert.equal(moved.body, doc.body);
   assert.notEqual(
@@ -245,8 +246,8 @@ await test("CLI native document and folder relocation", async (t) => {
     ).status,
     0,
   );
-  assert.equal(
-    json<{ path: string }>(
+  assert.deepEqual(
+    json<MoveResult>(
       "--workspace",
       root,
       "folder",
@@ -255,8 +256,8 @@ await test("CLI native document and folder relocation", async (t) => {
       "content/Guides",
       "--title",
       "Archive",
-    ).path,
-    "content/Archive",
+    ),
+    { path: "content/Archive", pathConfirmed: true },
   );
   assert.equal(
     json<Document>("--workspace", root, "content", "read", "--id", doc.id).path,

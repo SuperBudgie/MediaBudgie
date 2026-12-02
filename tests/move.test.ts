@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { Workspace, ContentService, AgentContentAccess } from "../packages/core/src/index.js";
 
 async function fixture() {
@@ -45,6 +46,7 @@ await test("native document moves preserve exact bytes, identity, revision and a
   });
   assert.equal(moved.path, "content/Archive/中文 20%25%3F.md");
   assert.equal(moved.title, "中文 20%?");
+  assert.equal(moved.pathConfirmed, true);
   assert.equal(moved.id, doc.id);
   assert.equal(moved.revision, before.revision);
   assert.deepEqual(moved.properties, before.properties);
@@ -140,15 +142,18 @@ await test("native folder moves preserve nested documents and collection metadat
   const moved = await f.content.moveFolder("content/Guides", { folder: "Archive", title: "教程" });
   assert.equal(moved, "content/Archive/教程");
   await assert.rejects(fs.stat(path.join(f.root, "content/Guides")), { code: "ENOENT" });
-  assert.deepEqual(await fs.readFile(path.join(f.root, moved, ".folder.yaml")), config);
+  assert.deepEqual(await fs.readFile(path.join(f.root, moved.path, ".folder.yaml")), config);
   const current = await f.content.read(doc.id);
-  assert.equal(current.path, moved + "/Nested/Note.md");
+  assert.equal(current.path, moved.path + "/Nested/Note.md");
   assert.equal(current.revision, doc.revision);
   assert.deepEqual(await fs.readFile(path.join(f.root, current.path)), bytes);
-  assert.equal(await f.content.moveFolder(moved, {}), moved);
-  const renamed = await f.content.moveFolder(moved, { title: "Tutorials" });
-  assert.equal(renamed, "content/Archive/Tutorials");
-  assert.equal(await f.content.moveFolder(renamed, { folder: "" }), "content/Tutorials");
+  assert.deepEqual(await f.content.moveFolder(moved.path, {}), moved);
+  const renamed = await f.content.moveFolder(moved.path, { title: "Tutorials" });
+  assert.deepEqual(renamed, { path: "content/Archive/Tutorials", pathConfirmed: true });
+  assert.deepEqual(await f.content.moveFolder(renamed.path, { folder: "" }), {
+    path: "content/Tutorials",
+    pathConfirmed: true,
+  });
 });
 
 await test("folder moves reject root, invalid paths, descendants and occupied destinations", async (t) => {
@@ -235,6 +240,7 @@ await test("document move returns stored Unicode paths", async (t) => {
     (name) => name.normalize("NFC") === "R\u00E9sum\u00E9.md",
   )!;
   assert.equal(moved.path, "content/" + storedParent + "/" + storedName);
+  assert.equal(moved.pathConfirmed, true);
   assert.equal((await f.content.read(doc.id)).path, moved.path);
   assert.ok((await f.content.tree()).some((entry) => entry.path === moved.path));
   assert.equal(moved.revision, doc.revision);
@@ -246,6 +252,7 @@ await test("document move returns stored Unicode paths", async (t) => {
     title: "R\u00E9sum\u00E9",
   });
   assert.equal(unchanged.path, moved.path);
+  assert.equal(unchanged.pathConfirmed, true);
 });
 
 await test("folder move and no-op return the stored Unicode spelling", async (t) => {
@@ -264,10 +271,88 @@ await test("folder move and no-op return the stored Unicode spelling", async (t)
   const storedName = (await fs.readdir(path.join(f.root, "content", storedParent))).find(
     (name) => name.normalize("NFC") === "R\u00E9sum\u00E9",
   )!;
-  assert.equal(moved, "content/" + storedParent + "/" + storedName);
+  assert.deepEqual(moved, { path: "content/" + storedParent + "/" + storedName, pathConfirmed: true });
   assert.ok(
-    (await f.content.tree()).some((entry) => entry.kind === "folder" && entry.path === moved),
+    (await f.content.tree()).some((entry) => entry.kind === "folder" && entry.path === moved.path),
   );
-  assert.equal((await f.content.read(doc.id)).path, moved + "/Note.md");
-  assert.equal(await f.content.moveFolder(moved.normalize("NFC"), {}), moved);
+  assert.equal((await f.content.read(doc.id)).path, moved.path + "/Note.md");
+  assert.deepEqual(await f.content.moveFolder(moved.path.normalize("NFC"), {}), moved);
+});
+
+await test("post-rename path lookup failure reports a completed move for documents and folders", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const doc = await f.content.create({ title: "Note", type: "note", body: "Original" });
+  const nested = await f.content.create({ title: "Nested", folder: "Guides", type: "note" });
+  const bytes = await fs.readFile(path.join(f.root, doc.path));
+  const nestedBytes = await fs.readFile(path.join(f.root, nested.path));
+  const module = new URL("../packages/core/src/index.js", import.meta.url).href;
+  // Inject a real post-commit filesystem failure in an isolated process,
+  // keeping the production rename and preflight code unchanged.
+  const script = `
+    import fs from "node:fs/promises";
+    import { syncBuiltinESMExports } from "node:module";
+    import { Workspace, ContentService } from ${JSON.stringify(module)};
+    const workspace = await Workspace.open(process.argv[1]);
+    const doc = JSON.parse(process.argv[2]);
+    const mode = process.argv[3];
+    const service = new ContentService(workspace);
+    const rename = fs.rename;
+    const readdir = fs.readdir;
+    let renamed = false;
+    let injected = false;
+    fs.rename = async (...args) => {
+      if (mode === "rename-failure") throw Object.assign(new Error("Injected rename failure"), { code: "EIO" });
+      await rename(...args);
+      renamed = true;
+    };
+    fs.readdir = async (...args) => {
+      if (renamed) {
+        injected = true;
+        throw Object.assign(new Error("Injected destination lookup failure"), { code: "EIO" });
+      }
+      return readdir(...args);
+    };
+    syncBuiltinESMExports();
+    const result = mode === "folder"
+      ? await service.moveFolder("content/Guides", { folder: "Archive" })
+      : await service.move(doc.id, { expectedPath: doc.path, revision: doc.revision, folder: "Archive" });
+    console.log(JSON.stringify({ result, renamed, injected }));
+  `;
+  const run = (mode: string) =>
+    spawnSync(process.execPath, ["--input-type=module", "-e", script, f.root, JSON.stringify(doc), mode], {
+      encoding: "utf8",
+      timeout: 30000,
+    });
+  const failed = run("rename-failure");
+  assert.notEqual(failed.status, 0);
+  assert.match(failed.stderr, /Injected rename failure/);
+  assert.deepEqual(await fs.readFile(path.join(f.root, doc.path)), bytes);
+  for (const mode of ["document", "folder"]) {
+    const child = run(mode);
+    assert.equal(child.status, 0, child.stderr);
+    const output = JSON.parse(child.stdout) as {
+      result: { path: string; pathConfirmed: boolean; id?: string; revision?: string };
+      renamed: boolean;
+      injected: boolean;
+    };
+    assert.equal(output.renamed, true);
+    assert.equal(output.injected, true);
+    assert.equal(output.result.pathConfirmed, false);
+    if (mode === "document") {
+      assert.equal(output.result.path, "content/Archive/Note.md");
+      assert.equal(output.result.id, doc.id);
+      assert.equal(output.result.revision, doc.revision);
+      await assert.rejects(fs.stat(path.join(f.root, doc.path)), { code: "ENOENT" });
+      assert.deepEqual(await fs.readFile(path.join(f.root, output.result.path)), bytes);
+      assert.equal((await f.content.read(doc.id)).path, output.result.path);
+    } else {
+      assert.equal(output.result.path, "content/Archive/Guides");
+      await assert.rejects(fs.stat(path.join(f.root, "content/Guides")), { code: "ENOENT" });
+      const current = await f.content.read(nested.id);
+      assert.equal(current.path, output.result.path + "/Nested.md");
+      assert.deepEqual(await fs.readFile(path.join(f.root, current.path)), nestedBytes);
+    }
+    await assert.rejects(fs.stat(path.join(f.root, ".mediabudgie-write.lock")), { code: "ENOENT" });
+  }
 });

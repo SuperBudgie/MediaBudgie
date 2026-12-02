@@ -65,3 +65,5 @@ npm run cli -- --workspace ./my-blog folder move --path 'content/Knowledge' --ti
 ```
 
 Replace the UUID and hash placeholders with values from content read. Either title or folder can be omitted; omit both for a no-op. Use an empty folder argument to move to the content root. Paths use the existing filename codec, titles are unencoded display text. Moves preserve source bytes, document identity and revision, and do not update links. The destination parent must already exist. Case-only renames and cross-filesystem moves are not supported. Existing Agent/MCP grants do not expose these commands.
+
+Both move commands return JSON with `path` and `pathConfirmed`; document moves also return the document fields. A false `pathConfirmed` is a completed rename with unverified stored spelling, not a failed operation. The CLI exits successfully in that case. Refresh `tree` or `content read` before using the exact path; do not retry from the old path. Preflight and rename errors still fail normally.

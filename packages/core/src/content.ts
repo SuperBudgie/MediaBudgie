@@ -89,6 +89,14 @@ export interface MoveDocumentInput extends MoveDestination {
   revision: string;
 }
 
+/** Completed native move (or no-op), with explicit path confirmation status. */
+export interface MoveResult {
+  /** Stored path if confirmed; otherwise the attempted destination path. */
+  path: string;
+  /** False means the rename succeeded but the stored spelling could not be checked. */
+  pathConfirmed: boolean;
+}
+
 /** Input for an optimistic document update. */
 export interface UpdateDocumentInput {
   /** Revision returned by the previous read. */
@@ -142,6 +150,21 @@ async function exactContentPath(root: string, relative: string): Promise<string>
 // Convert a resolved absolute path to the stored workspace-relative spelling.
 function storedRelativePath(root: string, absolute: string): string {
   return path.relative(root, absolute).split(path.sep).join("/");
+}
+
+// Rename is the commit point. Failure to look up the stored spelling is
+// not a failed move. The fallback includes the already resolved parent.
+async function renameContent(root: string, source: string, destination: string): Promise<MoveResult> {
+  const attempted = storedRelativePath(root, destination);
+  await fs.rename(source, destination);
+  try {
+    return {
+      path: storedRelativePath(root, await exactContentPath(root, attempted)),
+      pathConfirmed: true,
+    };
+  } catch {
+    return { path: attempted, pathConfirmed: false };
+  }
 }
 
 function moveParent(source: string, folder: string | undefined): string {
@@ -376,10 +399,10 @@ export class ContentService {
    * isolate external filesystem writers.
    * @param id - Stable document UUID.
    * @param input - Expected source path/revision and optional destination.
-   * @returns Document with its stored destination path and decoded title.
-   * @throws Error on stale source, invalid destination, collision or I/O failure.
+   * @returns Completed document move with destination path confirmation status.
+   * @throws Error on stale source, invalid destination, collision or failed rename.
    */
-  async move(id: string, input: MoveDocumentInput): Promise<Document> {
+  async move(id: string, input: MoveDocumentInput): Promise<Document & MoveResult> {
     const requested = { ...input };
     const root = this.workspace.root;
     return withWriteLock(root, async () => {
@@ -403,7 +426,7 @@ export class ContentService {
         throw new Error("Expected destination directory");
       }
       if (destination.normalize("NFC") === doc.path.normalize("NFC")) {
-        return doc;
+        return { ...doc, pathConfirmed: true };
       }
       await assertAvailable(directory, name);
       // Check the source again after destination preflight, before rename.
@@ -411,10 +434,9 @@ export class ContentService {
       if (current.id !== id || current.revision !== requested.revision) {
         throw new Error("Revision or path conflict");
       }
-      await fs.rename(source, path.join(directory, name));
-      // The filesystem may also normalize the newly created leaf name.
-      const stored = storedRelativePath(root, await exactContentPath(root, destination));
-      return { ...current, path: stored, title: titleFromFilename(path.posix.basename(stored)) };
+      const title = titleFromFilename(name);
+      const result = await renameContent(root, source, path.join(directory, name));
+      return { ...current, ...result, title };
     });
   }
 
@@ -427,10 +449,10 @@ export class ContentService {
    * or reference scan is required. No case-only or cross-device fallback.
    * @param source - Existing encoded workspace-relative folder path.
    * @param input - Optional destination parent and display title.
-   * @returns Stored workspace-relative destination path.
-   * @throws Error on invalid paths, self/descendant moves, collisions or I/O failure.
+   * @returns Completed folder move with destination path confirmation status.
+   * @throws Error on invalid paths, self/descendant moves, collisions or failed rename.
    */
-  async moveFolder(source: string, input: MoveDestination): Promise<string> {
+  async moveFolder(source: string, input: MoveDestination): Promise<MoveResult> {
     const requested = { ...input };
     const root = this.workspace.root;
     return withWriteLock(root, async () => {
@@ -447,7 +469,7 @@ export class ContentService {
         throw new Error("Expected source directory");
       }
       if (destination.normalize("NFC") === source.normalize("NFC")) {
-        return storedRelativePath(root, original);
+        return { path: storedRelativePath(root, original), pathConfirmed: true };
       }
       const key = portableKey(source);
       const parentKey = portableKey(parent);
@@ -459,8 +481,7 @@ export class ContentService {
         throw new Error("Expected destination directory");
       }
       await assertAvailable(directory, name);
-      await fs.rename(original, path.join(directory, name));
-      return storedRelativePath(root, await exactContentPath(root, destination));
+      return renameContent(root, original, path.join(directory, name));
     });
   }
 
