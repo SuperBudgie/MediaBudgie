@@ -4,7 +4,6 @@ import {
   AssetService,
   ContentService,
   ReferenceManager,
-  TransactionManager,
   Workspace,
   contentTypes,
   type ContentType,
@@ -97,7 +96,7 @@ function registerWorkspaceCommands(program: Command): void {
 
   program
     .command("validate")
-    .description("Validate workspace, documents and references")
+    .description("Explicitly check workspace, documents and reference targets")
     .action(async () => {
       const workspace = await openWorkspace(program);
       const assets = await new AssetService(workspace).list();
@@ -185,29 +184,11 @@ function registerReferenceCommands(program: Command): void {
     });
   reference
     .command("plan-move")
-    .description("Plan reference rewrites for a file move without changing files")
+    .description("Preview optional link rewrites for a proposed move; no files are changed")
     .requiredOption("--from <path>", "Current canonical physical path")
     .requiredOption("--to <path>", "Proposed canonical physical path")
     .action(async (options: { from: string; to: string }) => {
       printJson(await new ReferenceManager(await openWorkspace(program)).planMoves([options]));
-    });
-}
-
-function registerTransactionCommands(program: Command): void {
-  const transaction = program
-    .command("transaction")
-    .description("Inspect or recover interrupted document transactions");
-  transaction
-    .command("status")
-    .description("Report pending journal and write lock presence")
-    .action(async () => {
-      printJson(await new TransactionManager(await openWorkspace(program)).status());
-    });
-  transaction
-    .command("recover")
-    .description("Roll back an interrupted transaction; never steals a lock")
-    .action(async () => {
-      printJson(await new TransactionManager(await openWorkspace(program)).recover());
     });
 }
 
@@ -307,7 +288,6 @@ export function createProgram(): Command {
   registerContentCommands(program);
   registerAssetCommands(program);
   registerReferenceCommands(program);
-  registerTransactionCommands(program);
   registerMcpCommand(program);
   registerAgentCommand(program);
   return program;

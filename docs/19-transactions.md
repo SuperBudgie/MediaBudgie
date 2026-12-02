@@ -1,36 +1,35 @@
-# 19 — Recoverable transactions
+# 19 — File safety and legacy recovery
 
-This milestone adds a trusted Core primitive for replacing multiple **existing** Markdown documents. It does not apply ReferenceManager relocation plans, create/remove files, move directories, mutate assets, or expose an arbitrary write API to Agents or MCP. The scope is intentionally narrow while the recovery contract is established.
+The general-purpose multi-file Transaction Manager and transaction CLI have been retired. See D04, D08 and D18 in [Design decisions](12-decisions.md). Local files remain authoritative. Relative references are author-managed, and optional diagnostics or migration assistance never gate ordinary file operations.
 
-## Contract
+## File safety
 
-The caller supplies exact canonical document paths, expected SHA-256 byte revisions, and proposed full sources. Under the existing cooperative workspace write lock:
+- Create files exclusively and replace individual Markdown files atomically using flushed temporary files.
+- Check revisions, canonical paths, permissions, supported file types and portable filename collisions.
+- Serialize cooperating writers with the workspace lock. Do not automatically steal a stale lock.
+- Use native same-filesystem rename/move for content files and folders; these operations are the next implementation milestone. Preserve source bytes and UUIDs. No automatic link rewriting.
+- Imported assets are immutable; import a new resource rather than changing an existing one. Explicit removal may break links.
+- Optional multi-document edits are independent optimistic saves with per-file results. No global rollback or journal is required.
 
-1. Read the strict document inventory; reject malformed documents, duplicate IDs, unknown paths, portable duplicate targets and stale revisions.
-2. Validate the proposed Markdown, unchanged UUID, creation timestamp, visibility and publication timestamp, and supported local references. Reject invalid Unicode. Skip identical revisions.
-3. Recheck every changed path's exact spelling and revision. Publish a versioned journal of before/after UTF-8 sources and hashes using a flushed temporary file and rename before changing authoritative files.
-4. Replace each file using the existing revision-checked atomic writer, then verify every final revision.
-5. Remove the journal. This is the commit point; if the process stops before this point, recovery rolls back rather than completing the batch.
+Missing link targets do not prevent ordinary saves. Unsafe path/protocol references, unsafe existing filesystem entries, schema errors, unexpected I/O failures and unauthorized operations remain errors. Explicit validation checks target existence. This policy does not guarantee references remain valid between validation and rendering; rendering must resolve and authorize the actual target.
 
-On a handled commit failure, attempt immediate rollback. On process interruption, a persistent journal permits explicit rollback. Recovery validates the journal schema, hashes, canonical paths, protected metadata and uniqueness before checking all current file revisions. Only the exact before or after revision is accepted. Restore after states in reverse order; before states need no change. Recheck revisions before each replacement and verify all restored states before journal removal. A conflict or failed rollback retains the journal; no arbitrary external version is overwritten. This makes interrupted rollback repeatable.
+Atomic single-file replacement does not guarantee power-loss durability or race-free isolation from noncooperating external writers. The existing lock coordinates MediaBudgie writers only. Git can provide history and restoration for tracked files; it is not a substitute for backups of untracked media.
 
-## Runtime files and security
+## Upgrade from the retired transaction engine
 
-The private journal is `.mediabudgie-transaction.tmp` at the workspace root, with mode 0600 on supporting filesystems. It contains complete source text, including private documents. The existing workspace ignore rule `.mediabudgie-*.tmp` covers it and sibling staging files. Operators with customized ignore/sync rules must exclude all transaction runtime files; do not commit, sync or publish them. No provider synchronization or public builder is implemented yet. The journal is temporary recovery state, not a content index or version history. Successful commit or recovery removes it. A process may leave an unused hidden staging file; only remove it after verifying that no writer is active and recovery is complete.
+The last merged version containing the journal recovery command is commit `b31e7f959d4247ec3cada2f71e9a02ef66e35e2e`. A workspace containing `.mediabudgie-transaction.tmp` is blocked from writes by the new Core, even if the journal is invalid. No new journals are created. The guard does not read, change or delete the journal. The transaction CLI is no longer available in the new version.
 
-All existing cooperating writers using withWriteLock reject a pending journal, even an invalid journal. Recovery uses the same lock and is the sole pending-journal bypass. Journal and content paths use existing safe-path checks against symlinks and hard-linked files. Journal data is not authenticated against malicious trusted-host edits. Do not expose recovery to restricted agents.
-
-## Operator recovery
+If a legacy journal exists, stop all writers to the workspace. Use a separate checkout of the previous version (do not downgrade or modify the workspace itself):
 
 ```bash
-npm run cli -- --workspace ./my-blog transaction status
-npm run cli -- --workspace ./my-blog transaction recover
+git worktree add --detach ../mediabudgie-recovery b31e7f959d4247ec3cada2f71e9a02ef66e35e2e
+cd ../mediabudgie-recovery
+npm ci
+npm run build
+npm run cli -- --workspace /absolute/path/to/workspace transaction status
+npm run cli -- --workspace /absolute/path/to/workspace transaction recover
 ```
 
-Status reports whether a journal and a write lock exist; it is advisory, not proof of an active writer. Recovery returns null if no journal remains. If a process crashed while holding the lock, recovery refuses to steal it. Verify that all MediaBudgie processes and other writers for this workspace have stopped, then manually remove only the stale .mediabudgie-write.lock file, and run recovery. Do not delete the journal to clear the error. If recovery reports an unexpected revision, preserve the journal and external edits, inspect the conflict as the trusted operator, and resolve it before retrying.
+If a crashed process left a lock, verify no writer is active before removing only the stale `.mediabudgie-write.lock` and retrying recovery. If recovery detects conflicting external revisions, preserve the journal and external edits and resolve the conflict with the previous version. Never remove the journal simply to bypass the guard. Journals from the unmerged experimental lifecycle branch require that branch's recovery implementation rather than the merged commit above.
 
-## Limits and next milestone
-
-This is process-crash recovery with cooperative writers, not an ACID database or OS sandbox. Readers can see intermediate revisions, external editors are not locked, a race between a revision check and rename remains possible, and directory metadata durability across sudden power loss has not been established. Recovery never automatically steals a lock. Original source bytes are restored; filesystem metadata such as mtime and mode is not restored by the current atomic writer. Full before/after sources consume memory and disk; large-binary support requires a separate strategy.
-
-Next extend the journal model to file creation/removal and relocation, preflight exact destination parents/collisions, validate the complete dependency closure (including theme/configuration), and gate publish/sync against pending journals. Only then expose actual document and asset move commands. No changes to Mastra or existing Agent tool grants are required.
+The private journal and hidden staging files may contain private content and must remain excluded from Git, synchronization and public builds. The existing ignore pattern is retained. Read-only operations may still inspect a workspace with a pending journal; do not publish an interrupted workspace. Once recovery succeeds and no journal remains, ordinary writes can resume on the new version.

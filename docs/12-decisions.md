@@ -9,11 +9,11 @@ Latest explicit requirements take precedence over previous proposals.
 | D01 | AI-native, local-first, Git-native; one workspace corresponds to one website |
 | D02 | Markdown content types article/note/post/video/page; real directories replace categories |
 | D03 | Title derives from filename using reversible selective Unicode encoding; no separate title field |
-| D04 | Maintain internal references on move/rename; no SEO redirect history |
+| D04 | Standard relative links are author-managed; move/rename does not rewrite links or guarantee reference consistency; no SEO redirects |
 | D05 | Clean Notion/Wiki-style editor using site content template, without header/footer/sidebar |
 | D06 | Single preview dropdown; complete website and channel previews are read-only |
 | D07 | Editable properties, autosave, Recent for actual publications; homepage sorted by publication time |
-| D08 | Separate directories by media type, flat within each; only reference existing library assets |
+| D08 | Flat type-specific media libraries; imported resource filenames and contents are immutable in MediaBudgie; removal is explicit, reference migration optional |
 | D09 | Text and each media library choose independent remote storage plugins; local disk working copies |
 | D10 | Storage plugins provide synchronization and URL resolution; .env outside all resource libraries |
 | D11 | Channel plugins declare supported types, render, preview, publish, customize templates and own status |
@@ -22,12 +22,12 @@ Latest explicit requirements take precedence over previous proposals.
 | D14 | Workspace header/footer/sidebar and directory collection templates |
 | D15 | Unified user/agent authorization with document-level none/read/write |
 | D16 | English is the official development and documentation language; multilingual user content is supported |
-
 | D17 | Adopt Mastra as the embedded Agent framework; keep Core and external MCP independent of it |
+| D18 | Use filesystem-native operations, atomic single-file writes and a cooperative write lock; no general-purpose multi-file transaction engine or referential integrity guarantee. Optional reference tools use independent revision-checked saves. |
 
 ## Recommended implementation (not yet validated)
 
-CSS + declarative slots; shared Markdown semantics via Milkdown/ProseMirror and Astro. Stable document UUID; assets identified by type directory and filename; standard relative links; no persistent global resource manifest. Library-level .storage.yaml and explicit sync scopes. Protected ACL and restricted API/MCP/sandbox. Actual publication events for Recent, logical published_at for homepage. Stable-version sync batching, recoverable file transactions and safe cleanup of obsolete remote assets.
+CSS + declarative slots; shared Markdown semantics via Milkdown/ProseMirror and Astro. Stable document UUID; assets identified by type directory and filename; standard relative links; no persistent global resource manifest. Library-level .storage.yaml and explicit sync scopes. Protected ACL and restricted API/MCP/sandbox. Actual publication events for Recent, logical published_at for homepage. Stable-version sync batching, atomic single-file writes, revision checks and safe cleanup of obsolete remote assets.
 
 ## Open questions
 

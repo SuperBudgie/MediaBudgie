@@ -16,7 +16,7 @@ Create once means reuse a source and its assets, not force identical prose or me
 | Editing | Notion/Wiki-style WYSIWYG, autosave, editable properties |
 | Preview | One dropdown, full website or channel, all read-only; editor excludes site chrome |
 | Design | Workspace default theme, header/footer/sidebar, content and collection templates; per-document/per-channel template selection |
-| Assets | Separate directories by media type; flat within each; reference existing library resources only |
+| Assets | Separate flat directories by media type; imported assets retain names and contents; author-managed references |
 | Storage | Local files always accessible; text and each media library independently select remote storage plugins |
 | Publishing | Public documents sync to enabled compatible channels; pages only to website channels |
 | Status | Platform-native states maintained by channel plugins |
@@ -40,4 +40,4 @@ No separate category database, global persistent asset manifest, proprietary ass
 
 ## Success criteria
 
-The same source can be edited with consistent visual styling, built into a website, and rendered to channel-specific previews. Moving or renaming files preserves internal references. Private content is excluded from public builds. Unauthorized agents cannot read documents, titles, assets or Git history. Local content can be recovered independently of any publishing platform.
+The same source can be edited with consistent visual styling, built into a website, and rendered to channel-specific previews. Moving or renaming files preserves document identity but may break relative references; authors maintain links, optionally assisted by diagnostics and migration tools. Private content is excluded from public builds. Unauthorized agents cannot read documents, titles, assets or Git history. Local content can be recovered independently of any publishing platform.

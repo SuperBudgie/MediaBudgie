@@ -127,13 +127,13 @@ await test("asset import and safe relative references", async (t) => {
     type: "article",
     body: "![Cover](../assets/images/cover.svg)",
   });
-  await assert.rejects(
-    f.service.create({
-      title: "Missing",
-      type: "article",
-      body: "![Missing](../assets/images/missing.png)",
-    }),
-  );
+  const missing = await f.service.create({
+    title: "Missing",
+    type: "article",
+    body: "![Missing](../assets/images/missing.png)",
+  });
+  assert.equal(missing.body, "![Missing](../assets/images/missing.png)");
+  await assert.rejects(f.service.validate(), { code: "ENOENT" });
   await assert.rejects(
     f.service.create({
       title: "External",
@@ -245,4 +245,123 @@ await test("asset import does not overwrite a conflicting filename or leave a st
     ".storage.yaml",
     "cover.svg",
   ]);
+});
+
+await test("missing author-managed references do not block independent saves", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const target = await f.service.create({ title: "Target", type: "article" });
+  await fs.writeFile(path.join(f.root, "assets/images/cover.png"), "fixture");
+  const doc = await f.service.create({
+    title: "Guide",
+    type: "article",
+    body: "[Target](Target.md)\n![Cover](../assets/images/cover.png)",
+  });
+  await fs.rename(path.join(f.root, target.path), path.join(f.root, "content/Renamed.md"));
+  await fs.unlink(path.join(f.root, "assets/images/cover.png"));
+  assert.equal((await f.service.read(doc.id)).revision, doc.revision);
+  const updated = await f.service.update(doc.id, {
+    revision: doc.revision,
+    body: doc.body + "\n[Future](Future/Note.md)",
+    properties: { cover: "../assets/images/cover.png" },
+  });
+  assert.equal(updated.body, doc.body + "\n[Future](Future/Note.md)");
+  assert.equal(updated.properties.cover, "../assets/images/cover.png");
+  await assert.rejects(f.service.validate(), { code: "ENOENT" });
+  await assert.rejects(
+    f.service.update(doc.id, {
+      revision: updated.revision,
+      agent: true,
+      body: updated.body + "\n[New](New.md)",
+    }),
+    /New local references/,
+  );
+  const agentEdit = await f.service.update(doc.id, {
+    revision: updated.revision,
+    agent: true,
+    body: updated.body + "\nMore text",
+  });
+  assert.ok(agentEdit.body.endsWith("More text"));
+  await assert.rejects(
+    f.service.update(doc.id, { revision: agentEdit.revision, body: "[Secret](../.env)" }),
+    /allowed libraries/,
+  );
+});
+
+await test("authoring still rejects unsafe existing reference targets", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  await fs.mkdir(path.join(f.root, "assets/images/folder.png"));
+  await assert.rejects(
+    f.service.create({
+      title: "Folder link",
+      type: "article",
+      body: "![Folder](../assets/images/folder.png)",
+    }),
+    /not a file/,
+  );
+  const source = path.join(f.root, "source.png");
+  await fs.writeFile(source, "fixture");
+  await fs.link(source, path.join(f.root, "assets/images/hard.png"));
+  await assert.rejects(
+    f.service.create({
+      title: "Hard link",
+      type: "article",
+      body: "![Hard](../assets/images/hard.png)",
+    }),
+    /Unsupported filesystem entry/,
+  );
+});
+
+await test("legacy journal blocks writes without modifying recovery data", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const doc = await f.service.create({ title: "Existing", type: "article", body: "Original" });
+  const journal = path.join(f.root, ".mediabudgie-transaction.tmp");
+  await fs.writeFile(journal, "legacy recovery data");
+  await assert.rejects(
+    f.service.create({ title: "Blocked", type: "article" }),
+    /Legacy transaction journal present/,
+  );
+  await assert.rejects(
+    f.service.update(doc.id, { revision: doc.revision, body: "Blocked" }),
+    /Legacy transaction journal present/,
+  );
+  await assert.rejects(f.service.createFolder("", "Blocked"), /Legacy transaction journal present/);
+  const source = path.join(f.root, "asset.png");
+  await fs.writeFile(source, "fixture");
+  await assert.rejects(
+    new AssetService(f.workspace).import(source),
+    /Legacy transaction journal present/,
+  );
+  assert.equal(await fs.readFile(journal, "utf8"), "legacy recovery data");
+  assert.equal((await f.service.read(doc.id)).revision, doc.revision);
+  await assert.rejects(fs.stat(path.join(f.root, ".mediabudgie-write.lock")), { code: "ENOENT" });
+});
+
+await test("strict reference diagnostics identify the source and original destination", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  await f.service.createFolder("", "Guides");
+  const link = "../Missing%20page.md?view=full#intro";
+  const doc = await f.service.create({
+    title: "Guide",
+    folder: "Guides",
+    type: "article",
+    body: `[Missing](${link})`,
+  });
+  await assert.rejects(f.service.validate(), {
+    code: "ENOENT",
+    message: `Missing reference "${link}" in "${doc.path}"`,
+  });
+  const cover = "../../assets/images/missing.png";
+  await f.service.update(doc.id, {
+    revision: doc.revision,
+    body: "Draft",
+    properties: { cover },
+  });
+  await assert.rejects(f.service.validate(), {
+    code: "ENOENT",
+    message: `Missing reference "${cover}" in "${doc.path}"`,
+  });
 });

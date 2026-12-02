@@ -153,25 +153,46 @@ export function resolveReference(documentPath: string, ref: Reference): string |
 }
 
 /**
- * Validates supported local references against existing regular files.
+ * Validates reference safety and, optionally, target existence.
  *
  * @param root - Trusted workspace root.
  * @param documentPath - Relative source document path.
  * @param body - Markdown source.
  * @param properties - Validated metadata.
- * @throws Error if any reference is invalid or unavailable.
+ * @param allowMissing - Permit absent targets during ordinary authoring; default false for explicit validation.
+ * @throws Error for unsupported references, unsafe filesystem entries, I/O failures, or missing targets in strict mode (with the source path and original destination).
  */
 export async function validateReferences(
   root: string,
   documentPath: string,
   body: string,
   properties: Properties,
+  allowMissing = false,
 ): Promise<void> {
   const references = collectReferences(body, properties);
   for (const ref of references) {
     const target = resolveReference(documentPath, ref);
-    if (target && !(await fs.lstat(await safePath(root, target))).isFile()) {
-      throw new Error("Reference is not a file");
+    if (!target) {
+      continue;
+    }
+    try {
+      if (!(await fs.lstat(await safePath(root, target))).isFile()) {
+        throw new Error("Reference is not a file");
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        if (allowMissing) {
+          continue;
+        }
+        throw Object.assign(
+          new Error(
+            `Missing reference ${JSON.stringify(ref.url)} in ${JSON.stringify(documentPath)}`,
+            { cause: error },
+          ),
+          { code: "ENOENT" },
+        );
+      }
+      throw error;
     }
   }
 }

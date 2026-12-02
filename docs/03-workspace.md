@@ -63,7 +63,7 @@ Check case-folded and normalization-equivalent collisions, file/directory collis
 
 ## Version control and concurrent changes
 
-Autosave writes local files; it is not a Git commit, push or publication. Remote failures preserve local changes. Watch external file changes; compare revisions/hashes before writing. Use temporary files and atomic replacement for single-file writes, and recoverable journaling for multi-file operations. Do not expose the complete Git history to restricted agents.
+Autosave writes local files; it is not a Git commit, push or publication. Remote failures preserve local changes. Watch external file changes; compare revisions/hashes before writing. Use temporary files and atomic replacement for single-file writes; serialize cooperating writers and validate expected revisions. Use native rename/move within the same filesystem after path and collision checks. Multi-file workflows are best-effort, with independent results rather than a general-purpose recovery journal. Authors maintain relative references. Do not expose the complete Git history to restricted agents.
 
 ```yaml
 schema_version: 1

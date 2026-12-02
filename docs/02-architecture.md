@@ -8,7 +8,7 @@ Local files are authoritative; indexes are derived and rebuildable. Core owns co
 flowchart TD
   U[User workspace] --> API[Workspace API]
   A[AI agents / MCP / CLI] --> API
-  API --> ACL[Authorization and file transactions]
+  API --> ACL[Authorization and safe file operations]
   ACL --> CORE[Workspace / Content / Theme / Assets]
   CORE --> FS[Local files]
   CORE --> EDIT[Shared content model and templates]
@@ -31,11 +31,11 @@ flowchart TD
 |---|---|
 | Workspace | Open, initialize and configure local workspaces and libraries |
 | Content | Content schemas, file tree and document identity |
-| File service | Safe writes, rename/move, reference updates, file watching, conflicts |
+| File service | Atomic writes, native rename/move, file watching, revision conflicts |
 | Editor | Content editing, properties, autosave and preview selection |
 | Theme | Tokens, layout, content and collection templates |
 | Website | Routes, collections, full-site preview and public static builds |
-| Asset | Import, type validation, reference analysis and resolution |
+| Asset | Immutable import, type validation, explicit removal, optional reference diagnostics and resolution |
 | Storage runtime | Library sync, migration, remote URL resolution |
 | Channel runtime | Discovery, compatibility, snapshot authorization and dispatch |
 | Agent and ACL | Principals, permissions, tools, process isolation and auditing |
@@ -75,3 +75,5 @@ examples/workspace/
 ```
 
 Version SDK contracts and content schemas. Keep core domain tests independent of the GUI and external platforms.
+
+File operations do not depend on a complete reference graph. Authoring tolerates missing reference targets; explicit diagnostics and rendering resolve targets when needed. Optional link migration edits each selected document independently with revision checks and per-file results. The general-purpose multi-file journal is retired.

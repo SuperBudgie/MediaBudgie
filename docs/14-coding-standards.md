@@ -31,4 +31,4 @@ async function readDocument(id: string): Promise<Document> {
 
 Run `npm ci` to install the committed dependency lockfile, then `npm run check` for Prettier, TypeScript ESLint, Microsoft TSDoc syntax/public API coverage, strict compilation and automated tests. CI runs on Linux, macOS and Windows. Use `npm run format` to normalize source. ESLint includes promise safety and type-only import checks. The TSDoc parser checks syntax, not accuracy; code review remains required.
 
-Review authorization, reference integrity, input validation, concurrency, error handling and tests. Never claim tests passed unless executed.
+Review authorization, reference safety and diagnostics, input validation, concurrency, error handling and tests. Never claim tests passed unless executed.

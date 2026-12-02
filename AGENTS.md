@@ -15,13 +15,13 @@ Follow [docs/14-coding-standards.md](docs/14-coding-standards.md). Exported APIs
 ## Engineering constraints
 
 - Local files are the source of truth; avoid redundant persistent metadata.
-- Preserve standard Markdown and YAML frontmatter; never silently discard unsupported content.
+- Preserve standard Markdown and YAML frontmatter; never silently discard unsupported content. Relative references are author-managed; do not require referential integrity or introduce a general-purpose transaction engine.
 - Natural directories define organization; titles derive from reversibly encoded filenames.
-- Preserve type-specific flat media libraries and their independent storage configurations.
+- Preserve type-specific flat media libraries, immutable imported filenames and contents, and independent storage configurations.
 - Share content styles between the editor and website; channel previews are read-only.
 - Keep storage plugins and channel plugins separate; platform-native publication state belongs to the channel.
 - Enforce document and asset authorization at the service and process boundary, not just the UI.
 - Never put secrets, private content or private repository history into public build artifacts.
-- Add tests for multilingual paths, reference integrity, offline saves, permissions, rendering and plugin behavior. Do not claim tests passed unless executed.
+- Add tests for multilingual paths, reference diagnostics and safety, offline saves, permissions, rendering and plugin behavior. Do not claim tests passed unless executed.
 
 Do not introduce a new database, custom content syntax, platform-specific core logic, or broad architectural changes without documenting the rationale and obtaining approval.

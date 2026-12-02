@@ -54,17 +54,12 @@ Do not duplicate title, category, asset metadata or native platform status. Vali
 
 A directory is a website collection. Optional .folder.yaml defines collection template, description, sorting, navigation and explicit public landing-page approval. No separate category model. Support create, open, drag to move, rename, multi-select, copy, trash and restore. Manual sibling ordering, if added, is stored only when necessary.
 
-### Move/rename transaction
+### File management and references
 
-1. Normalize paths; validate collisions and permissions.
-2. Resolve old internal links and resource references; calculate updated references relative to new paths.
-3. Check all affected files for permissions and concurrent modifications. If a dependency cannot be safely updated, block the operation without exposing unauthorized metadata.
-4. Apply recoverable multi-file changes; rollback or resume on failure.
-5. Preserve document IDs; update file tree, sync and rebuild as appropriate.
-6. Do not create SEO redirects or retain obsolete site routes.
+Use native filesystem rename/move for files and folders on the same filesystem. Check canonical paths, existing destination parents, permissions, collisions and applicable revisions. Preserve document UUID and source bytes on rename/move. Copying a document assigns a new UUID. Deletion or trash does not rewrite other documents.
 
-Use Markdown link syntax for relative references. The URL-encoded link representation and literal frontmatter file paths have different escaping rules; see [storage](08-storage.md).
+Use standard relative Markdown links and literal relative media frontmatter paths. Authors maintain these references when content moves or resources disappear. The application does not guarantee referential integrity and does not require a complete dependency graph before a file operation. Missing targets do not prevent ordinary saves; explicit validation can report broken links. Path/protocol safety, authorization, schema validation and optimistic revisions remain enforced. Rendering must never read unauthorized or unsafe targets.
 
-The implemented read-only reference planner is described in [18 — Reference Manager](18-reference-manager.md). Actual moves and recoverable commits are not yet implemented.
+Optional backlinks and reference-migration previews can assist authors. Applying multiple selected edits, when implemented, saves each document independently and reports individual outcomes. No multi-file rollback, persistent reference manifest or SEO redirect history is required. See [18 — Reference Manager](18-reference-manager.md) and [19 — File safety](19-transactions.md).
 
-The initial recoverable existing-document replacement primitive is described in [19 — Recoverable transactions](19-transactions.md). Actual file and folder relocations remain disabled.
+The initial Core provides atomic creation and updates. Native file/folder move, copy, trash and restore remain future implementation work.

@@ -47,9 +47,9 @@ The root .storage.yaml configures the text library. Media payloads are excluded 
 
 Frontmatter media fields resolve relative to the document using a defined literal file path convention. Markdown links use URI encoding: a disk file named a%3F.png is referenced using a%253F.png. Decode the URI layer once; validate the resolved path against the library boundary. Do not interpret the filename's escaped slash as a directory delimiter.
 
-Import external images before referencing them; ordinary hyperlinks are allowed. Asset picker supports search, type filter, preview, import, AI generation, rename, replacement, delete, backlinks and library storage settings. Paste/drag auto-imports. Matching hashes can reuse a file; same-name different contents require a conflict choice. There are no subfolders within a type. Cross-type moves are valid only if the actual media type is compatible.
+Import external images before referencing them; ordinary hyperlinks are allowed. Asset picker supports search, type filter, preview, import, AI generation, explicit removal, optional backlinks and library storage settings. Imported resources retain their canonical filenames and contents; import a modified resource under a new filename rather than renaming or overwriting an existing resource. Paste/drag auto-imports. Matching hashes can reuse a file; same-name different contents require a conflict choice. There are no subfolders within a type. Media files remain in their original type-specific library.
 
-Rename/move must update Markdown links, metadata, theme/layout references, CSS url() and configuration references. Explicit template reference conventions make this feasible. Reject or flag dynamically constructed paths that cannot be analyzed safely. Check all references before deleting, without leaking private document names.
+References are author-managed. Explicit resource removal can leave broken references; it does not require a complete backlink scan or modify other files. Optional diagnostics and migration tools help authors update links to a new resource, including supported Markdown and frontmatter. Theme/CSS/configuration references are the theme author's responsibility. Filter diagnostics by permissions and never expose private document names.
 
 ## Proposed storage SDK
 
@@ -64,12 +64,12 @@ interface StoragePlugin {
 }
 ```
 
-SyncInput includes library identity, authorized relative paths and revisions. Report per-file outcomes and conflicts. Core manages authorization and local transactions; provider manages remote file semantics. resolveUrl may return null if no public URL exists. Signed URLs are temporary and must not be embedded as durable links; the channel may upload the local bytes instead.
+SyncInput includes library identity, authorized relative paths and revisions. Report per-file outcomes and conflicts. Core manages authorization and safe local file operations; provider manages remote file semantics. resolveUrl may return null if no public URL exists. Signed URLs are temporary and must not be embedded as durable links; the channel may upload the local bytes instead.
 
-Candidate providers: local-only, generic Git/GitHub, S3/R2, later WebDAV. Remote failures retain local changes. Provider migration copies and verifies remote data before switching configuration; references remain unchanged. S3 rename is copy/verify/delete. Retain previously published media objects until it is safe to remove them. Never make private assets public just to generate a URL.
+Candidate providers: local-only, generic Git/GitHub, S3/R2, later WebDAV. Remote failures retain local changes. Provider migration copies and verifies remote data before switching configuration; references remain unchanged. Storage migration is independently retryable. Retain previously published media objects until it is safe to remove them. Never make private assets public just to generate a URL.
 
 ## Resource resolver
 
 For each authorized document reference, resolve to local resource library, validate existence/type/access and return local bytes for editing or a permitted remote URL/stream for publication. Pin resource versions or hashes in a publication snapshot. Deny paths outside libraries, secrets and unauthorized assets. Channel plugins do not need to know which storage provider owns a resource.
 
-The initial reference planner supports Markdown and known media frontmatter only. Theme, layout, CSS and configuration discovery must be implemented before enabling actual resource moves. See [18 — Reference Manager](18-reference-manager.md).
+The optional reference planner supports Markdown and known media frontmatter only. It is advisory and never a prerequisite for ordinary saves or removal. See [18 — Reference Manager](18-reference-manager.md).

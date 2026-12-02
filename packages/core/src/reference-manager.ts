@@ -90,7 +90,8 @@ function assertInventory(moves: ReadonlyMap<string, string>, existing: readonly 
  *
  * @remarks Only navigable Markdown and known media frontmatter are analyzed.
  * No agent-facing tool is exposed, no files are changed and no index is stored.
- * Theme/configuration references and recoverable commits are future work.
+ * Optional authoring assistance only: no move, rename or save depends on a plan.
+ * Theme/configuration dependencies are not inspected.
  */
 export class ReferenceManager {
   constructor(private readonly workspace: Workspace) {}
@@ -121,8 +122,8 @@ export class ReferenceManager {
   /**
    * Plans simultaneous file relocations and all affected Markdown edits.
    *
-   * @remarks The proposal may become stale immediately; a future transaction
-   * must revalidate every affected source, destination, permission and revision.
+   * @remarks This advisory preview may become stale immediately. Authors may
+   * independently apply selected changes through revision-checked document saves.
    * Destination parent creation, filesystem collisions with non-content files,
    * and unsupported theme/configuration references are not preflighted here.
    * @param moves - Existing physical paths and intended destinations.
