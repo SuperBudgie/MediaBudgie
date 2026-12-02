@@ -174,7 +174,7 @@ function registerContentCommands(program: Command): void {
 }
 
 function registerReferenceCommands(program: Command): void {
-  const reference = program.command("reference").description("Inspect and plan local references");
+  const reference = program.command("reference").description("Inspect local references");
   reference
     .command("backlinks")
     .description("Find reference occurrences in Markdown and known media fields")
@@ -182,14 +182,7 @@ function registerReferenceCommands(program: Command): void {
     .action(async (options: { target: string }) => {
       printJson(await new ReferenceManager(await openWorkspace(program)).backlinks(options.target));
     });
-  reference
-    .command("plan-move")
-    .description("Preview optional link rewrites for a proposed move; no files are changed")
-    .requiredOption("--from <path>", "Current canonical physical path")
-    .requiredOption("--to <path>", "Proposed canonical physical path")
-    .action(async (options: { from: string; to: string }) => {
-      printJson(await new ReferenceManager(await openWorkspace(program)).planMoves([options]));
-    });
+
 }
 
 function registerAssetCommands(program: Command): void {
