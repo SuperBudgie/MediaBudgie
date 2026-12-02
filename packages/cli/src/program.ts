@@ -182,7 +182,6 @@ function registerReferenceCommands(program: Command): void {
     .action(async (options: { target: string }) => {
       printJson(await new ReferenceManager(await openWorkspace(program)).backlinks(options.target));
     });
-
 }
 
 function registerAssetCommands(program: Command): void {

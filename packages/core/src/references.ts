@@ -28,7 +28,6 @@ export type Reference = { url: string; media: boolean; literal?: boolean; librar
  * @throws Error if unsupported raw HTML is present.
  */
 export function collectReferences(body: string, properties?: Properties): Reference[] {
-
   const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Node;
   const result: Reference[] = [];
   const imageDefinitions = new Set<string>();

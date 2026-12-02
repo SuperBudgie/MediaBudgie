@@ -51,8 +51,15 @@ await test("collect references from Markdown syntax without interpreting code", 
     "",
   ].join("\n");
   const refs = collectReferences(body);
-  assert.equal(refs.filter((ref) => resolveReference("content/Guide.md", ref) === "content/Target.md").length, 5);
-  assert.equal(refs.filter((ref) => resolveReference("content/Guide.md", ref) === "assets/images/cover.png").length, 2);
+  assert.equal(
+    refs.filter((ref) => resolveReference("content/Guide.md", ref) === "content/Target.md").length,
+    5,
+  );
+  assert.equal(
+    refs.filter((ref) => resolveReference("content/Guide.md", ref) === "assets/images/cover.png")
+      .length,
+    2,
+  );
   assert.ok(refs.some((ref) => ref.url === "Target.md?x=1&y=2#part"));
   assert.ok(refs.some((ref) => ref.url === "#part"));
   assert.throws(() => collectReferences('<img src="a.png">'), /Raw HTML/);
@@ -65,10 +72,25 @@ await test("resolve URI-encoded Markdown and literal frontmatter paths separatel
     video: "../../assets/videos/demo.mp4",
     subtitles: "../../assets/subtitles/demo.vtt",
   };
-  const refs = collectReferences("\uFEFF![Cover](../../assets/images/a%253F%20%23.png)\r\n[Parent](../Target.md#intro)", metadata);
+  const refs = collectReferences(
+    "\uFEFF![Cover](../../assets/images/a%253F%20%23.png)\r\n[Parent](../Target.md#intro)",
+    metadata,
+  );
   const targets = refs.map((ref) => resolveReference("content/Folder/Guide.md", ref));
-  assert.deepEqual(targets, ["assets/images/a%3F #.png", "content/Target.md", "assets/images/a%3F #.png", "assets/videos/demo.mp4", "assets/subtitles/demo.vtt"]);
-  assert.equal(resolveReference("content/Guide.md", { url: "%E4%B8%AD%E6%96%87/What%20is%20AI%253F.md", media: false }), "content/中文/What is AI%3F.md");
+  assert.deepEqual(targets, [
+    "assets/images/a%3F #.png",
+    "content/Target.md",
+    "assets/images/a%3F #.png",
+    "assets/videos/demo.mp4",
+    "assets/subtitles/demo.vtt",
+  ]);
+  assert.equal(
+    resolveReference("content/Guide.md", {
+      url: "%E4%B8%AD%E6%96%87/What%20is%20AI%253F.md",
+      media: false,
+    }),
+    "content/中文/What is AI%3F.md",
+  );
 });
 
 await test("backlink lookup is read-only and works after the target has been removed", async (t) => {
@@ -77,15 +99,29 @@ await test("backlink lookup is read-only and works after the target has been rem
   const workspace = await Workspace.create(root, "References");
   const content = new ContentService(workspace);
   const target = await content.create({ title: "Target", type: "article" });
-  const incoming = await content.create({ title: "Incoming", type: "article", body: "[Target](Target.md#part)\n[Again](Target.md)\n![Cover](../assets/images/cover.png)" });
-  const updated = await content.update(incoming.id, { revision: incoming.revision, properties: { cover: "../assets/images/cover.png" } });
+  const incoming = await content.create({
+    title: "Incoming",
+    type: "article",
+    body: "[Target](Target.md#part)\n[Again](Target.md)\n![Cover](../assets/images/cover.png)",
+  });
+  const updated = await content.update(incoming.id, {
+    revision: incoming.revision,
+    properties: { cover: "../assets/images/cover.png" },
+  });
   const unrelated = await content.create({ title: "Other", type: "note", body: "Target.md" });
   await fs.unlink(path.join(root, target.path));
   const manager = new ReferenceManager(workspace);
   const backlinks = await manager.backlinks(target.path);
   assert.equal(backlinks.length, 2);
-  assert.ok(backlinks.every((link) => link.documentId === incoming.id && link.documentPath === incoming.path));
-  assert.deepEqual(backlinks.map((link) => link.reference.url), ["Target.md#part", "Target.md"]);
+  assert.ok(
+    backlinks.every(
+      (link) => link.documentId === incoming.id && link.documentPath === incoming.path,
+    ),
+  );
+  assert.deepEqual(
+    backlinks.map((link) => link.reference.url),
+    ["Target.md#part", "Target.md"],
+  );
   assert.equal((await manager.backlinks("assets/images/cover.png")).length, 2);
   assert.deepEqual(await manager.backlinks("content/Unreferenced.md"), []);
   assert.equal((await content.read(incoming.id)).revision, updated.revision);
@@ -126,10 +162,12 @@ await test("leading file BOM is preserved in byte revisions and native rename", 
 });
 
 await test("metadata edits preserve file BOM separately from body BOM", () => {
-  const original = "\uFEFF" + newMarkdown(
-    { ...properties, cover: "../assets/images/cover.png" },
-    "\uFEFF![Cover](../assets/images/cover.png)\n",
-  );
+  const original =
+    "\uFEFF" +
+    newMarkdown(
+      { ...properties, cover: "../assets/images/cover.png" },
+      "\uFEFF![Cover](../assets/images/cover.png)\n",
+    );
   const updated = editMarkdown(original, undefined, { cover: "../assets/images/new.png" });
   assert.ok(updated.startsWith("\uFEFF---\n"));
   assert.equal(parseMarkdown(updated).properties.cover, "../assets/images/new.png");
@@ -142,8 +180,14 @@ await test("reference targets enforce complete component lengths including exten
     ["assets/images/", ".png", 251],
   ] as const) {
     assert.doesNotThrow(() => assertReferenceTarget(prefix + "a".repeat(limit) + ext));
-    assert.throws(() => assertReferenceTarget(prefix + "a".repeat(limit + 1) + ext), /component is too long/);
+    assert.throws(
+      () => assertReferenceTarget(prefix + "a".repeat(limit + 1) + ext),
+      /component is too long/,
+    );
   }
   assert.doesNotThrow(() => assertReferenceTarget("content/" + "中".repeat(84) + ".md"));
-  assert.throws(() => assertReferenceTarget("content/" + "中".repeat(84) + "a.md"), /component is too long/);
+  assert.throws(
+    () => assertReferenceTarget("content/" + "中".repeat(84) + "a.md"),
+    /component is too long/,
+  );
 });
