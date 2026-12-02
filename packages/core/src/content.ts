@@ -2,7 +2,14 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Workspace } from "./workspace.js";
-import { encodeName, decodeName, documentFilename, titleFromFilename, portableKey, checkComponentLength } from "./filename.js";
+import {
+  encodeName,
+  decodeName,
+  documentFilename,
+  titleFromFilename,
+  portableKey,
+  checkComponentLength,
+} from "./filename.js";
 import {
   atomicWrite,
   assertAvailable,
@@ -133,7 +140,12 @@ async function exactContentPath(root: string, relative: string): Promise<string>
 }
 
 function moveParent(source: string, folder: string | undefined): string {
-  const parent = folder === undefined ? path.posix.dirname(source) : folder === "" ? "content" : "content/" + folder;
+  const parent =
+    folder === undefined
+      ? path.posix.dirname(source)
+      : folder === ""
+        ? "content"
+        : "content/" + folder;
   assertCanonicalFolder(parent);
   return parent;
 }
@@ -367,11 +379,17 @@ export class ContentService {
     const root = this.workspace.root;
     return withWriteLock(root, async () => {
       const doc = await this.read(id);
-      if (doc.revision !== requested.revision || doc.path.normalize("NFC") !== requested.expectedPath.normalize("NFC")) {
+      if (
+        doc.revision !== requested.revision ||
+        doc.path.normalize("NFC") !== requested.expectedPath.normalize("NFC")
+      ) {
         throw new Error("Revision or path conflict");
       }
       const parent = moveParent(doc.path, requested.folder);
-      const name = requested.title === undefined ? path.posix.basename(doc.path) : documentFilename(requested.title);
+      const name =
+        requested.title === undefined
+          ? path.posix.basename(doc.path)
+          : documentFilename(requested.title);
       checkComponentLength(name);
       const destination = parent + "/" + name;
       const source = await exactContentPath(root, doc.path);
@@ -414,7 +432,8 @@ export class ContentService {
         throw new Error("Cannot move the content root");
       }
       const parent = moveParent(source, requested.folder);
-      const name = requested.title === undefined ? path.posix.basename(source) : encodeName(requested.title);
+      const name =
+        requested.title === undefined ? path.posix.basename(source) : encodeName(requested.title);
       const destination = parent + "/" + name;
       const original = await exactContentPath(root, source);
       if (!(await fs.lstat(original)).isDirectory()) {
