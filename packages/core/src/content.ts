@@ -139,6 +139,11 @@ async function exactContentPath(root: string, relative: string): Promise<string>
   return safePath(root, parent);
 }
 
+// Convert a resolved absolute path to the stored workspace-relative spelling.
+function storedRelativePath(root: string, absolute: string): string {
+  return path.relative(root, absolute).split(path.sep).join("/");
+}
+
 function moveParent(source: string, folder: string | undefined): string {
   const parent =
     folder === undefined
@@ -371,7 +376,7 @@ export class ContentService {
    * isolate external filesystem writers.
    * @param id - Stable document UUID.
    * @param input - Expected source path/revision and optional destination.
-   * @returns Document with its new path and title.
+   * @returns Document with its stored destination path and decoded title.
    * @throws Error on stale source, invalid destination, collision or I/O failure.
    */
   async move(id: string, input: MoveDocumentInput): Promise<Document> {
@@ -407,7 +412,9 @@ export class ContentService {
         throw new Error("Revision or path conflict");
       }
       await fs.rename(source, path.join(directory, name));
-      return { ...current, path: destination, title: titleFromFilename(name) };
+      // The filesystem may also normalize the newly created leaf name.
+      const stored = storedRelativePath(root, await exactContentPath(root, destination));
+      return { ...current, path: stored, title: titleFromFilename(path.posix.basename(stored)) };
     });
   }
 
@@ -420,7 +427,7 @@ export class ContentService {
    * or reference scan is required. No case-only or cross-device fallback.
    * @param source - Existing encoded workspace-relative folder path.
    * @param input - Optional destination parent and display title.
-   * @returns New workspace-relative folder path.
+   * @returns Stored workspace-relative destination path.
    * @throws Error on invalid paths, self/descendant moves, collisions or I/O failure.
    */
   async moveFolder(source: string, input: MoveDestination): Promise<string> {
@@ -440,7 +447,7 @@ export class ContentService {
         throw new Error("Expected source directory");
       }
       if (destination.normalize("NFC") === source.normalize("NFC")) {
-        return source;
+        return storedRelativePath(root, original);
       }
       const key = portableKey(source);
       const parentKey = portableKey(parent);
@@ -453,7 +460,7 @@ export class ContentService {
       }
       await assertAvailable(directory, name);
       await fs.rename(original, path.join(directory, name));
-      return destination;
+      return storedRelativePath(root, await exactContentPath(root, destination));
     });
   }
 

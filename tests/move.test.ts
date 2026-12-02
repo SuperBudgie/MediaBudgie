@@ -213,3 +213,59 @@ await test(
     assert.equal((await f.content.read(doc.id)).path, doc.path);
   },
 );
+
+await test("document move returns the stored Unicode spelling of parent and filename", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const parent = "Cafe\u0301";
+  await fs.mkdir(path.join(f.root, "content", parent));
+  const doc = await f.content.create({ title: "Note", type: "note" });
+  const moved = await f.content.move(doc.id, {
+    expectedPath: doc.path,
+    revision: doc.revision,
+    folder: "Caf\u00E9",
+    title: "R\u00E9sum\u00E9",
+  });
+  // Derive the expected path from directory entries, not a normalization
+  // assumption: filesystems differ in their treatment of Unicode spelling.
+  const storedParent = (await fs.readdir(path.join(f.root, "content"))).find(
+    (name) => name.normalize("NFC") === parent.normalize("NFC"),
+  )!;
+  const storedName = (await fs.readdir(path.join(f.root, "content", storedParent))).find(
+    (name) => name.normalize("NFC") === "R\u00E9sum\u00E9.md",
+  )!;
+  assert.equal(moved.path, "content/" + storedParent + "/" + storedName);
+  assert.equal((await f.content.read(doc.id)).path, moved.path);
+  assert.ok((await f.content.tree()).some((entry) => entry.path === moved.path));
+  assert.equal(moved.revision, doc.revision);
+  assert.equal(moved.title, "R\u00E9sum\u00E9");
+  const unchanged = await f.content.move(doc.id, {
+    expectedPath: moved.path.normalize("NFC"),
+    revision: moved.revision,
+    folder: "Caf\u00E9",
+    title: "R\u00E9sum\u00E9",
+  });
+  assert.equal(unchanged.path, moved.path);
+});
+
+await test("folder move and no-op return the stored Unicode spelling", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const parent = "Cafe\u0301";
+  await fs.mkdir(path.join(f.root, "content", parent));
+  const doc = await f.content.create({ title: "Note", folder: "Guides", type: "note" });
+  const moved = await f.content.moveFolder("content/Guides", {
+    folder: "Caf\u00E9",
+    title: "R\u00E9sum\u00E9",
+  });
+  const storedParent = (await fs.readdir(path.join(f.root, "content"))).find(
+    (name) => name.normalize("NFC") === parent.normalize("NFC"),
+  )!;
+  const storedName = (await fs.readdir(path.join(f.root, "content", storedParent))).find(
+    (name) => name.normalize("NFC") === "R\u00E9sum\u00E9",
+  )!;
+  assert.equal(moved, "content/" + storedParent + "/" + storedName);
+  assert.ok((await f.content.tree()).some((entry) => entry.kind === "folder" && entry.path === moved));
+  assert.equal((await f.content.read(doc.id)).path, moved + "/Note.md");
+  assert.equal(await f.content.moveFolder(moved.normalize("NFC"), {}), moved);
+});
