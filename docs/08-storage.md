@@ -49,7 +49,7 @@ Frontmatter media fields resolve relative to the document using a defined litera
 
 Import external images before referencing them; ordinary hyperlinks are allowed. Asset picker supports search, type filter, preview, import, AI generation, explicit removal, optional backlinks and library storage settings. Imported resources retain their canonical filenames and contents; import a modified resource under a new filename rather than renaming or overwriting an existing resource. Paste/drag auto-imports. Matching hashes can reuse a file; same-name different contents require a conflict choice. There are no subfolders within a type. Media files remain in their original type-specific library.
 
-References are author-managed. Explicit resource removal can leave broken references; it does not require a complete backlink scan or modify other files. Optional diagnostics and migration tools help authors update links to a new resource, including supported Markdown and frontmatter. Theme/CSS/configuration references are the theme author's responsibility. Filter diagnostics by permissions and never expose private document names.
+References are author-managed. Explicit resource removal can leave broken references; it does not require a complete backlink scan or modify other files. Backlinks and explicit validation help authors locate links to missing resources. Optional migration tools may later help authors update selected references. Theme/CSS/configuration references are the theme author's responsibility. Filter diagnostics by permissions and never expose private document names.
 
 ## Proposed storage SDK
 
@@ -72,4 +72,4 @@ Candidate providers: local-only, generic Git/GitHub, S3/R2, later WebDAV. Remote
 
 For each authorized document reference, resolve to local resource library, validate existence/type/access and return local bytes for editing or a permitted remote URL/stream for publication. Pin resource versions or hashes in a publication snapshot. Deny paths outside libraries, secrets and unauthorized assets. Channel plugins do not need to know which storage provider owns a resource.
 
-The optional reference planner supports Markdown and known media frontmatter only. It is advisory and never a prerequisite for ordinary saves or removal. See [18 — Reference Manager](18-reference-manager.md).
+Backlink lookup supports Markdown and known media frontmatter only. It is advisory and never a prerequisite for ordinary saves or removal. See [18 — Reference Manager](18-reference-manager.md).

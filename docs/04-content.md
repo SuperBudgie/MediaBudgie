@@ -60,6 +60,6 @@ Use native filesystem rename/move for files and folders on the same filesystem. 
 
 Use standard relative Markdown links and literal relative media frontmatter paths. Authors maintain these references when content moves or resources disappear. The application does not guarantee referential integrity and does not require a complete dependency graph before a file operation. Missing targets do not prevent ordinary saves; explicit validation can report broken links. Path/protocol safety, authorization, schema validation and optimistic revisions remain enforced. Rendering must never read unauthorized or unsafe targets.
 
-Optional backlinks and reference-migration previews can assist authors. Applying multiple selected edits, when implemented, saves each document independently and reports individual outcomes. No multi-file rollback, persistent reference manifest or SEO redirect history is required. See [18 — Reference Manager](18-reference-manager.md) and [19 — File safety](19-transactions.md).
+Backlink lookup and explicit validation can assist authors. Optional reference migration is deferred; when implemented, it will save each selected document independently and report individual outcomes. No multi-file rollback, persistent reference manifest or SEO redirect history is required. See [18 — Reference Manager](18-reference-manager.md) and [19 — File safety](19-transactions.md).
 
 The initial Core provides atomic creation and updates. Native file/folder move, copy, trash and restore remain future implementation work.
