@@ -214,7 +214,7 @@ await test(
   },
 );
 
-await test("document move returns the stored Unicode spelling of parent and filename", async (t) => {
+await test("document move returns stored Unicode paths", async (t) => {
   const f = await fixture();
   t.after(f.cleanup);
   const parent = "Cafe\u0301";
@@ -265,7 +265,9 @@ await test("folder move and no-op return the stored Unicode spelling", async (t)
     (name) => name.normalize("NFC") === "R\u00E9sum\u00E9",
   )!;
   assert.equal(moved, "content/" + storedParent + "/" + storedName);
-  assert.ok((await f.content.tree()).some((entry) => entry.kind === "folder" && entry.path === moved));
+  assert.ok(
+    (await f.content.tree()).some((entry) => entry.kind === "folder" && entry.path === moved),
+  );
   assert.equal((await f.content.read(doc.id)).path, moved + "/Note.md");
   assert.equal(await f.content.moveFolder(moved.normalize("NFC"), {}), moved);
 });
