@@ -7,7 +7,7 @@ The general-purpose multi-file Transaction Manager and transaction CLI have been
 - Create files exclusively and replace individual Markdown files atomically using flushed temporary files.
 - Check revisions, canonical paths, permissions, supported file types and portable filename collisions.
 - Serialize cooperating writers with the workspace lock. Do not automatically steal a stale lock.
-- Use native same-filesystem rename/move for content files and folders; these operations are the next implementation milestone. Preserve source bytes and UUIDs. No automatic link rewriting.
+- Use native same-filesystem rename/move for content files and folders; implemented in the trusted Core and CLI. Preserve source bytes and UUIDs. No automatic link rewriting.
 - Imported assets are immutable; import a new resource rather than changing an existing one. Explicit removal may break links.
 - Optional multi-document edits are independent optimistic saves with per-file results. No global rollback or journal is required.
 

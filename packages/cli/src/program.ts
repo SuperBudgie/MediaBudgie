@@ -7,6 +7,8 @@ import {
   Workspace,
   contentTypes,
   type ContentType,
+  type MoveDestination,
+  type MoveDocumentInput,
 } from "../../core/src/index.js";
 import { runMcp } from "./mcp.js";
 
@@ -107,9 +109,8 @@ function registerWorkspaceCommands(program: Command): void {
       });
     });
 
-  program
-    .command("folder")
-    .description("Manage content folders")
+  const folder = program.command("folder").description("Manage content folders");
+  folder
     .command("create")
     .description("Create a folder")
     .requiredOption("--title <title>", "Display title")
@@ -117,6 +118,17 @@ function registerWorkspaceCommands(program: Command): void {
     .action(async (options: { title: string; folder: string }) => {
       const content = new ContentService(await openWorkspace(program));
       printJson({ path: await content.createFolder(options.folder, options.title) });
+    });
+
+  folder
+    .command("move")
+    .description("Move or rename a folder without rewriting references")
+    .requiredOption("--path <path>", "Current workspace-relative encoded folder path")
+    .option("--folder <path>", "New encoded parent relative to content; empty for root")
+    .option("--title <title>", "New display title")
+    .action(async (options: MoveDestination & { path: string }) => {
+      const content = new ContentService(await openWorkspace(program));
+      printJson({ path: await content.moveFolder(options.path, options) });
     });
 }
 
@@ -152,6 +164,19 @@ function registerContentCommands(program: Command): void {
     .requiredOption("--id <uuid>", "Document UUID")
     .action(async (options: { id: string }) => {
       printJson(await new ContentService(await openWorkspace(program)).read(options.id));
+    });
+
+  content
+    .command("move")
+    .description("Move or rename a document without rewriting references")
+    .requiredOption("--id <uuid>", "Document UUID")
+    .requiredOption("--expected-path <path>", "Current workspace-relative path from read")
+    .requiredOption("--revision <hash>", "Expected revision from read")
+    .option("--folder <path>", "New encoded parent relative to content; empty for root")
+    .option("--title <title>", "New display title")
+    .action(async (options: MoveDocumentInput & { id: string }) => {
+      const service = new ContentService(await openWorkspace(program));
+      printJson(await service.move(options.id, options));
     });
 
   addBodyOptions(
