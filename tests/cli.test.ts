@@ -191,3 +191,18 @@ await test("CLI validate reports the referring document and missing link", async
   assert.equal(result.stdout, "");
   assert.equal(result.stderr.trim(), `Missing reference "${link}" in "${doc.path}"`);
 });
+
+await test("CLI native document and folder relocation", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-cli-move-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  json("init", root);
+  json("--workspace", root, "folder", "create", "--title", "Guides");
+  const doc = json<Document>("--workspace", root, "content", "create", "--title", "Guide", "--type", "article", "--body", "[Missing](Missing.md)");
+  const moved = json<Document>("--workspace", root, "content", "move", "--id", doc.id, "--expected-path", doc.path, "--revision", doc.revision, "--folder", "Guides", "--title", "New guide");
+  assert.equal(moved.path, "content/Guides/New guide.md");
+  assert.equal(moved.revision, doc.revision);
+  assert.equal(moved.body, doc.body);
+  assert.notEqual(cli("--workspace", root, "content", "move", "--id", doc.id, "--expected-path", doc.path, "--revision", doc.revision, "--title", "Stale").status, 0);
+  assert.equal(json<{ path: string }>("--workspace", root, "folder", "move", "--path", "content/Guides", "--title", "Archive").path, "content/Archive");
+  assert.equal(json<Document>("--workspace", root, "content", "read", "--id", doc.id).path, "content/Archive/New guide.md");
+});
