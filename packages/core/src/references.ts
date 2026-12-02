@@ -160,7 +160,7 @@ export function resolveReference(documentPath: string, ref: Reference): string |
  * @param body - Markdown source.
  * @param properties - Validated metadata.
  * @param allowMissing - Permit absent targets during ordinary authoring; default false for explicit validation.
- * @throws Error for unsupported references, unsafe filesystem entries, I/O failures, or missing targets in strict mode.
+ * @throws Error for unsupported references, unsafe filesystem entries, I/O failures, or missing targets in strict mode (with the source path and original destination).
  */
 export async function validateReferences(
   root: string,
@@ -180,8 +180,17 @@ export async function validateReferences(
         throw new Error("Reference is not a file");
       }
     } catch (error) {
-      if (allowMissing && (error as NodeJS.ErrnoException).code === "ENOENT") {
-        continue;
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        if (allowMissing) {
+          continue;
+        }
+        throw Object.assign(
+          new Error(
+            `Missing reference ${JSON.stringify(ref.url)} in ${JSON.stringify(documentPath)}`,
+            { cause: error },
+          ),
+          { code: "ENOENT" },
+        );
       }
       throw error;
     }

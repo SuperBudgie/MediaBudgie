@@ -156,3 +156,26 @@ await test("agent CLI flags preserve snapshot default and explicit mode selectio
     assert.ok(invoked);
   }
 });
+
+await test("CLI validate reports the referring document and missing link", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "mediabudgie-cli-links-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  json("init", root);
+  const link = "Missing%20page.md#intro";
+  const doc = json<Document>(
+    "--workspace",
+    root,
+    "content",
+    "create",
+    "--title",
+    "Guide",
+    "--type",
+    "article",
+    "--body",
+    `[Missing](${link})`,
+  );
+  const result = cli("--workspace", root, "validate");
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr.trim(), `Missing reference "${link}" in "${doc.path}"`);
+});

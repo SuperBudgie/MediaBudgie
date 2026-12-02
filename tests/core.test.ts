@@ -338,3 +338,30 @@ await test("legacy journal blocks writes without modifying recovery data", async
   assert.equal((await f.service.read(doc.id)).revision, doc.revision);
   await assert.rejects(fs.stat(path.join(f.root, ".mediabudgie-write.lock")), { code: "ENOENT" });
 });
+
+await test("strict reference diagnostics identify the source and original destination", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  await f.service.createFolder("", "Guides");
+  const link = "../Missing%20page.md?view=full#intro";
+  const doc = await f.service.create({
+    title: "Guide",
+    folder: "Guides",
+    type: "article",
+    body: `[Missing](${link})`,
+  });
+  await assert.rejects(f.service.validate(), {
+    code: "ENOENT",
+    message: `Missing reference "${link}" in "${doc.path}"`,
+  });
+  const cover = "../../assets/images/missing.png";
+  await f.service.update(doc.id, {
+    revision: doc.revision,
+    body: "Draft",
+    properties: { cover },
+  });
+  await assert.rejects(f.service.validate(), {
+    code: "ENOENT",
+    message: `Missing reference "${cover}" in "${doc.path}"`,
+  });
+});
