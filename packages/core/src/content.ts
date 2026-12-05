@@ -154,7 +154,11 @@ function storedRelativePath(root: string, absolute: string): string {
 
 // Rename is the commit point. Failure to look up the stored spelling is
 // not a failed move. The fallback includes the already resolved parent.
-async function renameContent(root: string, source: string, destination: string): Promise<MoveResult> {
+async function renameContent(
+  root: string,
+  source: string,
+  destination: string,
+): Promise<MoveResult> {
   const attempted = storedRelativePath(root, destination);
   await fs.rename(source, destination);
   try {

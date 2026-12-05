@@ -140,7 +140,7 @@ await test("native folder moves preserve nested documents and collection metadat
   const config = Buffer.from("# Collection settings\r\ndescription: Guides\r\n");
   await fs.writeFile(path.join(f.root, "content/Guides/.folder.yaml"), config);
   const moved = await f.content.moveFolder("content/Guides", { folder: "Archive", title: "教程" });
-  assert.equal(moved, "content/Archive/教程");
+  assert.deepEqual(moved, { path: "content/Archive/教程", pathConfirmed: true });
   await assert.rejects(fs.stat(path.join(f.root, "content/Guides")), { code: "ENOENT" });
   assert.deepEqual(await fs.readFile(path.join(f.root, moved.path, ".folder.yaml")), config);
   const current = await f.content.read(doc.id);
@@ -271,7 +271,10 @@ await test("folder move and no-op return the stored Unicode spelling", async (t)
   const storedName = (await fs.readdir(path.join(f.root, "content", storedParent))).find(
     (name) => name.normalize("NFC") === "R\u00E9sum\u00E9",
   )!;
-  assert.deepEqual(moved, { path: "content/" + storedParent + "/" + storedName, pathConfirmed: true });
+  assert.deepEqual(moved, {
+    path: "content/" + storedParent + "/" + storedName,
+    pathConfirmed: true,
+  });
   assert.ok(
     (await f.content.tree()).some((entry) => entry.kind === "folder" && entry.path === moved.path),
   );
@@ -320,10 +323,14 @@ await test("post-rename path lookup failure reports a completed move for documen
     console.log(JSON.stringify({ result, renamed, injected }));
   `;
   const run = (mode: string) =>
-    spawnSync(process.execPath, ["--input-type=module", "-e", script, f.root, JSON.stringify(doc), mode], {
-      encoding: "utf8",
-      timeout: 30000,
-    });
+    spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script, f.root, JSON.stringify(doc), mode],
+      {
+        encoding: "utf8",
+        timeout: 30000,
+      },
+    );
   const failed = run("rename-failure");
   assert.notEqual(failed.status, 0);
   assert.match(failed.stderr, /Injected rename failure/);
