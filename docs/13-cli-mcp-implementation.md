@@ -51,8 +51,19 @@ The MCP server is a trusted local process. The launcher defines its grants; do n
 - YAML metadata preservation, reference safety checks for common links/images/definitions and media properties; ordinary saves tolerate missing targets, while explicit validate checks target existence. Raw HTML remains rejected rather than interpreted.
 - Local asset import/list; no remote URL or storage plugin sync yet.
 - Single cooperating-writer lock and atomic single-document writes. External writers do not honor this lock; race-free hostile filesystem isolation and power-loss durability are not guaranteed. Multi-file transactions are not part of the design. A leftover lock after a crash must be removed only after confirming no writer remains; a legacy journal requires recovery with the previous version.
-- Rename/move/delete/copy remain future filesystem-native operations. Trusted reference backlinks and explicit validation are optional read-only assistance, not prerequisites for file operations. The relocation planner has been removed; optional link migration is deferred. No platform publishing or website rendering.
+- Native document and folder move/rename are available to trusted CLI callers; delete/copy remain future operations. Trusted reference backlinks and explicit validation are optional read-only assistance, not prerequisites for file operations. The relocation planner has been removed; optional link migration is deferred. No platform publishing or website rendering.
 - Configuration templates are placeholders, not a working editor or site theme. Markdown validation does not yet cover every extension and arbitrary CSS/template dependency.
 - Automated unit and MCP in-memory protocol tests are provided; test results must be verified separately.
 
-Next milestone: native file/folder move and rename, copy/trash/restore, stable agent policies, storage SDK, then shared renderer/editor prototype.
+Next milestone: copy/trash/restore and resource removal, stable agent policies, storage SDK, then shared renderer/editor prototype.
+
+## Move and rename
+
+```bash
+npm run cli -- --workspace ./my-blog content move --id <uuid> --expected-path 'content/Guide.md' --revision <hash> --folder Knowledge --title 'New guide'
+npm run cli -- --workspace ./my-blog folder move --path 'content/Knowledge' --title 'Tutorials'
+```
+
+Replace the UUID and hash placeholders with values from content read. Either title or folder can be omitted; omit both for a no-op. Use an empty folder argument to move to the content root. Paths use the existing filename codec, titles are unencoded display text. Moves preserve source bytes, document identity and revision, and do not update links. The destination parent must already exist. Case-only renames and cross-filesystem moves are not supported. Existing Agent/MCP grants do not expose these commands.
+
+Both move commands return JSON with `path` and `pathConfirmed`; document moves also return the document fields. A false `pathConfirmed` is a completed rename with unverified stored spelling, not a failed operation. The CLI exits successfully in that case. Refresh `tree` or `content read` before using the exact path; do not retry from the old path. Preflight and rename errors still fail normally.

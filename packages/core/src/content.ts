@@ -2,7 +2,14 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Workspace } from "./workspace.js";
-import { encodeName, decodeName, documentFilename, titleFromFilename } from "./filename.js";
+import {
+  encodeName,
+  decodeName,
+  documentFilename,
+  titleFromFilename,
+  portableKey,
+  checkComponentLength,
+} from "./filename.js";
 import {
   atomicWrite,
   assertAvailable,
@@ -68,6 +75,28 @@ export interface CreateDocumentInput {
   agent?: boolean;
 }
 
+/** Destination for a native content move or rename. Omitted fields retain their current values. */
+export interface MoveDestination {
+  /** Encoded parent path relative to content; empty denotes the root. */
+  folder?: string;
+  /** New display title, not an encoded filename. */
+  title?: string;
+}
+
+/** Optimistic document relocation bound to both its revision and current path. */
+export interface MoveDocumentInput extends MoveDestination {
+  expectedPath: string;
+  revision: string;
+}
+
+/** Completed native move (or no-op), with explicit path confirmation status. */
+export interface MoveResult {
+  /** Stored path if confirmed; otherwise the attempted destination path. */
+  path: string;
+  /** False means the rename succeeded but the stored spelling could not be checked. */
+  pathConfirmed: boolean;
+}
+
 /** Input for an optimistic document update. */
 export interface UpdateDocumentInput {
   /** Revision returned by the previous read. */
@@ -99,6 +128,58 @@ function assertCanonicalFolder(relative: string): void {
   for (const component of relativeParts(relative).slice(1)) {
     decodeName(component);
   }
+}
+
+// Check actual directory entries, not only lstat, so a case-insensitive host
+// cannot silently accept a misspelled source or destination parent. NFC and
+// NFD spellings are equivalent; multiple portable aliases are ambiguous.
+async function exactContentPath(root: string, relative: string): Promise<string> {
+  assertContentPath(relative);
+  let parent = "";
+  for (const part of relativeParts(relative)) {
+    const names = await fs.readdir(await safePath(root, parent));
+    const matches = names.filter((name) => portableKey(name) === portableKey(part));
+    if (matches.length !== 1 || matches[0]!.normalize("NFC") !== part.normalize("NFC")) {
+      throw new Error("Content path unavailable or ambiguous");
+    }
+    parent = parent ? parent + "/" + matches[0]! : matches[0]!;
+  }
+  return safePath(root, parent);
+}
+
+// Convert a resolved absolute path to the stored workspace-relative spelling.
+function storedRelativePath(root: string, absolute: string): string {
+  return path.relative(root, absolute).split(path.sep).join("/");
+}
+
+// Rename is the commit point. Failure to look up the stored spelling is
+// not a failed move. The fallback includes the already resolved parent.
+async function renameContent(
+  root: string,
+  source: string,
+  destination: string,
+): Promise<MoveResult> {
+  const attempted = storedRelativePath(root, destination);
+  await fs.rename(source, destination);
+  try {
+    return {
+      path: storedRelativePath(root, await exactContentPath(root, attempted)),
+      pathConfirmed: true,
+    };
+  } catch {
+    return { path: attempted, pathConfirmed: false };
+  }
+}
+
+function moveParent(source: string, folder: string | undefined): string {
+  const parent =
+    folder === undefined
+      ? path.posix.dirname(source)
+      : folder === ""
+        ? "content"
+        : "content/" + folder;
+  assertCanonicalFolder(parent);
+  return parent;
 }
 
 /**
@@ -310,6 +391,101 @@ export class ContentService {
       await fs.mkdir(await safePath(this.workspace.root, relative, true));
       await atomicWrite(this.workspace.root, relative + "/.folder.yaml", "{}\n");
       return relative;
+    });
+  }
+
+  /**
+   * Moves or renames a document using one native filesystem rename.
+   *
+   * @remarks Trusted callers only. No reference analysis or rewriting. The
+   * source UUID, bytes and revision remain unchanged. No cross-device copy
+   * fallback, overwrite, or case-only rename. The cooperative lock does not
+   * isolate external filesystem writers.
+   * @param id - Stable document UUID.
+   * @param input - Expected source path/revision and optional destination.
+   * @returns Completed document move with destination path confirmation status.
+   * @throws Error on stale source, invalid destination, collision or failed rename.
+   */
+  async move(id: string, input: MoveDocumentInput): Promise<Document & MoveResult> {
+    const requested = { ...input };
+    const root = this.workspace.root;
+    return withWriteLock(root, async () => {
+      const doc = await this.read(id);
+      if (
+        doc.revision !== requested.revision ||
+        doc.path.normalize("NFC") !== requested.expectedPath.normalize("NFC")
+      ) {
+        throw new Error("Revision or path conflict");
+      }
+      const parent = moveParent(doc.path, requested.folder);
+      const name =
+        requested.title === undefined
+          ? path.posix.basename(doc.path)
+          : documentFilename(requested.title);
+      checkComponentLength(name);
+      const destination = parent + "/" + name;
+      const source = await exactContentPath(root, doc.path);
+      const directory = await exactContentPath(root, parent);
+      if (!(await fs.lstat(directory)).isDirectory()) {
+        throw new Error("Expected destination directory");
+      }
+      if (destination.normalize("NFC") === doc.path.normalize("NFC")) {
+        return { ...doc, pathConfirmed: true };
+      }
+      await assertAvailable(directory, name);
+      // Check the source again after destination preflight, before rename.
+      const current = await this.readPath(doc.path);
+      if (current.id !== id || current.revision !== requested.revision) {
+        throw new Error("Revision or path conflict");
+      }
+      const title = titleFromFilename(name);
+      const result = await renameContent(root, source, path.join(directory, name));
+      return { ...current, ...result, title };
+    });
+  }
+
+  /**
+   * Moves or renames a content directory as one opaque filesystem entry.
+   *
+   * @remarks Trusted callers only. All descendants, including collection
+   * metadata, move with the directory without rewriting their contents.
+   * Folder paths are not stable identities; no recursive revision snapshot
+   * or reference scan is required. No case-only or cross-device fallback.
+   * @param source - Existing encoded workspace-relative folder path.
+   * @param input - Optional destination parent and display title.
+   * @returns Completed folder move with destination path confirmation status.
+   * @throws Error on invalid paths, self/descendant moves, collisions or failed rename.
+   */
+  async moveFolder(source: string, input: MoveDestination): Promise<MoveResult> {
+    const requested = { ...input };
+    const root = this.workspace.root;
+    return withWriteLock(root, async () => {
+      assertCanonicalFolder(source);
+      if (source === "content") {
+        throw new Error("Cannot move the content root");
+      }
+      const parent = moveParent(source, requested.folder);
+      const name =
+        requested.title === undefined ? path.posix.basename(source) : encodeName(requested.title);
+      const destination = parent + "/" + name;
+      const original = await exactContentPath(root, source);
+      if (!(await fs.lstat(original)).isDirectory()) {
+        throw new Error("Expected source directory");
+      }
+      if (destination.normalize("NFC") === source.normalize("NFC")) {
+        return { path: storedRelativePath(root, original), pathConfirmed: true };
+      }
+      const key = portableKey(source);
+      const parentKey = portableKey(parent);
+      if (parentKey === key || parentKey.startsWith(key + "/")) {
+        throw new Error("Cannot move a folder into itself or its descendant");
+      }
+      const directory = await exactContentPath(root, parent);
+      if (!(await fs.lstat(directory)).isDirectory()) {
+        throw new Error("Expected destination directory");
+      }
+      await assertAvailable(directory, name);
+      return renameContent(root, original, path.join(directory, name));
     });
   }
 
