@@ -15,6 +15,7 @@ Follow [docs/14-coding-standards.md](docs/14-coding-standards.md). Exported APIs
 ## Engineering constraints
 
 - Local files are the source of truth; avoid redundant persistent metadata.
+- Follow D19 and [the framework-first filesystem design](docs/20-framework-first-filesystem.md). Reuse Mastra native tools and provider contracts. Do not add parallel generic file-management tools, CLI commands, services or a feature-completeness milestone without a demonstrated product workflow and a capability review of the pinned SDK. Implement domain semantics and authorization only where required. Keep Core and external MCP independent of Mastra; never bypass the authorized adapter through a raw local mount or shell.
 - Preserve standard Markdown and YAML frontmatter; never silently discard unsupported content. Relative references are author-managed; do not require referential integrity or introduce a general-purpose transaction engine.
 - Natural directories define organization; titles derive from reversibly encoded filenames.
 - Preserve type-specific flat media libraries, immutable imported filenames and contents, and independent storage configurations.

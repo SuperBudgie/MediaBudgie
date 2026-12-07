@@ -24,6 +24,7 @@ Latest explicit requirements take precedence over previous proposals.
 | D16 | English is the official development and documentation language; multilingual user content is supported |
 | D17 | Adopt Mastra as the embedded Agent framework; keep Core and external MCP independent of it |
 | D18 | Use filesystem-native operations, atomic single-file writes and a cooperative write lock; no general-purpose multi-file transaction engine or referential integrity guarantee. Optional reference tools use independent revision-checked saves. |
+| D19 | Framework-first embedded Agent: reuse Mastra Workspace tools and provider contracts; keep MediaBudgie code for required domain invariants, access enforcement and authoring/publishing workflows. Do not build a parallel generic file manager or enable raw host access. Defer standalone move/copy/delete/trash/restore milestones; add only demonstrated workflow gaps after reviewing the pinned SDK. See [20 — Framework-first filesystem design](20-framework-first-filesystem.md). |
 
 ## Recommended implementation (not yet validated)
 

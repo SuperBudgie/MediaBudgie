@@ -36,7 +36,7 @@ The model identifier is an example, subject to account availability. Use repeata
 
 ## Next
 
-Establish a representative latency budget before changing the default. Prefer native tools over custom low-level APIs. Keep semantic move/rename/delete/import, resource references, protected properties, preview and publishing in Core. Add streaming, session persistence, agent configuration and asset grants only after their security and lifecycle contracts are tested.
+Establish a representative latency budget before changing the default. Reuse native workspace tools instead of custom low-level APIs. Keep only required domain rules (identity, metadata, asset import, protected properties, preview and publishing) in Core. Generic move/rename/delete/copy/trash/restore are not the next implementation milestone. See the pinned capability review and ownership rules in [20 — Framework-first filesystem design](20-framework-first-filesystem.md). Next: persistent Agent definitions and bounded interactive/streaming sessions with explicit grants, followed by an end-to-end authoring workflow. Do not widen filesystem permissions to support sessions.
 
 Tests exercise the actual Mastra filesystem, shared grants, native read and scoped edit tools, and domain access without live model credentials. Live model execution, provider switching, controller sessions and OS sandbox isolation are not yet validated.
 
