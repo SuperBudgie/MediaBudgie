@@ -597,11 +597,18 @@ export class ContentService {
         try {
           await fs.rm(staging, { recursive: true, force: true });
         } catch (cleanupError) {
-          throw new AggregateError([error, cleanupError], "Folder copy failed; staging cleanup failed", { cause: error });
+          throw new AggregateError(
+            [error, cleanupError],
+            "Folder copy failed; staging cleanup failed",
+            { cause: cleanupError },
+          );
         }
         throw error;
       }
-      const result = await confirmPublishedPath(root, storedRelativePath(root, path.join(directory, name)));
+      const result = await confirmPublishedPath(
+        root,
+        storedRelativePath(root, path.join(directory, name)),
+      );
       return { ...result, documents };
     });
   }

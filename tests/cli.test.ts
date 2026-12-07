@@ -270,11 +270,50 @@ await test("CLI copies documents and folders without sharing identities", async 
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   json("init", root);
   json("--workspace", root, "folder", "create", "--title", "Guides");
-  const doc = json<Document>("--workspace", root, "content", "create", "--title", "Guide", "--type", "article", "--folder", "Guides");
-  const copied = json<Document & { pathConfirmed: boolean }>("--workspace", root, "content", "copy", "--id", doc.id, "--expected-path", doc.path, "--revision", doc.revision, "--title", "Copy");
+  const doc = json<Document>(
+    "--workspace",
+    root,
+    "content",
+    "create",
+    "--title",
+    "Guide",
+    "--type",
+    "article",
+    "--folder",
+    "Guides",
+  );
+  const copied = json<Document & { pathConfirmed: boolean }>(
+    "--workspace",
+    root,
+    "content",
+    "copy",
+    "--id",
+    doc.id,
+    "--expected-path",
+    doc.path,
+    "--revision",
+    doc.revision,
+    "--title",
+    "Copy",
+  );
   assert.equal(copied.path, "content/Guides/Copy.md");
   assert.equal(copied.pathConfirmed, true);
   assert.notEqual(copied.id, doc.id);
-  assert.deepEqual(json<{ path: string; pathConfirmed: boolean; documents: number }>("--workspace", root, "folder", "copy", "--path", "content/Guides", "--title", "Archive"), { path: "content/Archive", pathConfirmed: true, documents: 2 });
-  assert.equal(json<Document>("--workspace", root, "content", "read", "--id", doc.id).path, doc.path);
+  assert.deepEqual(
+    json<{ path: string; pathConfirmed: boolean; documents: number }>(
+      "--workspace",
+      root,
+      "folder",
+      "copy",
+      "--path",
+      "content/Guides",
+      "--title",
+      "Archive",
+    ),
+    { path: "content/Archive", pathConfirmed: true, documents: 2 },
+  );
+  assert.equal(
+    json<Document>("--workspace", root, "content", "read", "--id", doc.id).path,
+    doc.path,
+  );
 });

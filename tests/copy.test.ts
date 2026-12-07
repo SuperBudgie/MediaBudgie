@@ -18,7 +18,9 @@ await test("document copies get new private identities and preserve author conte
   const f = await fixture();
   t.after(f.cleanup);
   const doc = await f.content.create({
-    title: "Guide", folder: "Guides", type: "article",
+    title: "Guide",
+    folder: "Guides",
+    type: "article",
     body: "![Cover](../../assets/images/missing.png)\n[Other](Other.md)",
   });
   const published = await f.content.update(doc.id, {
@@ -32,14 +34,19 @@ await test("document copies get new private identities and preserve author conte
     },
   });
   const original = path.join(f.root, published.path);
-  const bytes = "\uFEFF" + (await fs.readFile(original, "utf8"))
-    .replace("type: article", "type: article # author comment")
-    .replace(/^created_at: .*$/m, "created_at: '2020-01-01T00:00:00Z'")
-    .replaceAll("\n", "\r\n");
+  const bytes =
+    "\uFEFF" +
+    (await fs.readFile(original, "utf8"))
+      .replace("type: article", "type: article # author comment")
+      .replace(/^created_at: .*$/m, "created_at: '2020-01-01T00:00:00Z'")
+      .replaceAll("\n", "\r\n");
   await fs.writeFile(original, bytes);
   const before = await f.content.read(doc.id);
   const copy = await f.content.copy(doc.id, {
-    expectedPath: before.path, revision: before.revision, folder: "Archive", title: "副本 20%?",
+    expectedPath: before.path,
+    revision: before.revision,
+    folder: "Archive",
+    title: "副本 20%?",
   });
   assert.equal(copy.path, "content/Archive/副本 20%25%3F.md");
   assert.equal(copy.pathConfirmed, true);
@@ -71,10 +78,22 @@ await test("document copy rejects conflicts and stale source without modifying e
   const occupied = await f.content.create({ title: "Guide", folder: "Archive", type: "article" });
   const input = { expectedPath: doc.path, revision: doc.revision };
   await assert.rejects(f.content.copy(doc.id, input), /conflicting filename/);
-  await assert.rejects(f.content.copy(doc.id, { ...input, folder: "Archive" }), /conflicting filename/);
-  await assert.rejects(f.content.copy(doc.id, { ...input, folder: "Archive", title: "GUIDE" }), /conflicting filename/);
-  await assert.rejects(f.content.copy(doc.id, { ...input, revision: "stale", title: "New" }), /Revision or path conflict/);
-  await assert.rejects(f.content.copy(doc.id, { ...input, expectedPath: "content/Old.md", title: "New" }), /Revision or path conflict/);
+  await assert.rejects(
+    f.content.copy(doc.id, { ...input, folder: "Archive" }),
+    /conflicting filename/,
+  );
+  await assert.rejects(
+    f.content.copy(doc.id, { ...input, folder: "Archive", title: "GUIDE" }),
+    /conflicting filename/,
+  );
+  await assert.rejects(
+    f.content.copy(doc.id, { ...input, revision: "stale", title: "New" }),
+    /Revision or path conflict/,
+  );
+  await assert.rejects(
+    f.content.copy(doc.id, { ...input, expectedPath: "content/Old.md", title: "New" }),
+    /Revision or path conflict/,
+  );
   for (const folder of ["../assets", ".hidden", "Absent", "archive"]) {
     await assert.rejects(f.content.copy(doc.id, { ...input, folder, title: "New" }));
   }
@@ -87,24 +106,50 @@ await test("folder copy publishes a fresh tree of private documents and default 
   t.after(f.cleanup);
   await f.content.createFolder("Guides", "Nested");
   await f.content.createFolder("Guides", "Empty");
-  const first = await f.content.create({ title: "First", folder: "Guides", type: "article", body: "[Second](Nested/Second.md)" });
-  const second = await f.content.create({ title: "Second", folder: "Guides/Nested", type: "note", body: "Body" });
-  const published = await f.content.update(second.id, { revision: second.revision, properties: { visibility: "public" } });
+  const first = await f.content.create({
+    title: "First",
+    folder: "Guides",
+    type: "article",
+    body: "[Second](Nested/Second.md)",
+  });
+  const second = await f.content.create({
+    title: "Second",
+    folder: "Guides/Nested",
+    type: "note",
+    body: "Body",
+  });
+  const published = await f.content.update(second.id, {
+    revision: second.revision,
+    properties: { visibility: "public" },
+  });
   await fs.writeFile(path.join(f.root, "content/Guides/.folder.yaml"), "description: Original\n");
   await fs.writeFile(path.join(f.root, "content/Guides/.hidden"), "Do not copy");
   const before = await fs.readFile(path.join(f.root, first.path));
-  const copied = await f.content.copyFolder("content/Guides", { folder: "Archive", title: "Tutorials" });
-  assert.deepEqual(copied, { path: "content/Archive/Tutorials", pathConfirmed: true, documents: 2 });
+  const copied = await f.content.copyFolder("content/Guides", {
+    folder: "Archive",
+    title: "Tutorials",
+  });
+  assert.deepEqual(copied, {
+    path: "content/Archive/Tutorials",
+    pathConfirmed: true,
+    documents: 2,
+  });
   const tree = await f.content.tree();
   const docs = tree.filter((entry) => entry.kind === "document");
   assert.equal(docs.length, 4);
   const newDocs = [];
   for await (const doc of f.content.readDocuments()) {
-    if (doc.path.startsWith(copied.path + "/")) newDocs.push(doc);
+    if (doc.path.startsWith(copied.path + "/")) {
+      newDocs.push(doc);
+    }
   }
   assert.equal(newDocs.length, 2);
   assert.equal(new Set(docs.map((entry) => entry.id)).size, 4);
-  assert.ok(newDocs.every((doc) => doc.properties.visibility === "private" && doc.properties.published_at === undefined));
+  assert.ok(
+    newDocs.every(
+      (doc) => doc.properties.visibility === "private" && doc.properties.published_at === undefined,
+    ),
+  );
   assert.equal(newDocs.find((doc) => doc.title === "First")?.body, first.body);
   assert.equal(newDocs.find((doc) => doc.title === "Second")?.body, published.body);
   assert.equal(await fs.readFile(path.join(f.root, copied.path, ".folder.yaml"), "utf8"), "{}\n");
@@ -112,7 +157,10 @@ await test("folder copy publishes a fresh tree of private documents and default 
   await assert.rejects(fs.stat(path.join(f.root, copied.path, ".hidden")), { code: "ENOENT" });
   assert.deepEqual(await fs.readFile(path.join(f.root, first.path)), before);
   assert.equal((await f.content.read(second.id)).properties.visibility, "public");
-  assert.deepEqual(await fs.readdir(path.join(f.root, "content/Archive")), [".folder.yaml", "Tutorials"]);
+  assert.deepEqual(await fs.readdir(path.join(f.root, "content/Archive")), [
+    ".folder.yaml",
+    "Tutorials",
+  ]);
 });
 
 await test("failed folder preparation does not publish a partial destination", async (t) => {
@@ -121,24 +169,46 @@ await test("failed folder preparation does not publish a partial destination", a
   await f.content.createFolder("Guides", "Nested");
   const doc = await f.content.create({ title: "Valid", folder: "Guides", type: "article" });
   await assert.rejects(f.content.copyFolder("content", { title: "Copy" }), /content root/);
-  await assert.rejects(f.content.copyFolder("content/Guides", { folder: "Guides/Nested" }), /descendant/);
-  await assert.rejects(f.content.copyFolder("content/Guides", { title: "Archive" }), /conflicting filename/);
+  await assert.rejects(
+    f.content.copyFolder("content/Guides", { folder: "Guides/Nested" }),
+    /descendant/,
+  );
+  await assert.rejects(
+    f.content.copyFolder("content/Guides", { title: "Archive" }),
+    /conflicting filename/,
+  );
   await assert.rejects(f.content.copyFolder("content/Guides", { folder: "Absent" }));
   const invalid = path.join(f.root, "content/Guides/Nested/Invalid.md");
   await fs.writeFile(invalid, "No frontmatter");
-  await assert.rejects(f.content.copyFolder("content/Guides", { folder: "Archive" }), /frontmatter/);
+  await assert.rejects(
+    f.content.copyFolder("content/Guides", { folder: "Archive" }),
+    /frontmatter/,
+  );
   assert.deepEqual(await fs.readdir(path.join(f.root, "content/Archive")), [".folder.yaml"]);
   await fs.unlink(invalid);
   await fs.writeFile(path.join(f.root, "content/Guides/Nested/data.txt"), "Unsupported");
-  await assert.rejects(f.content.copyFolder("content/Guides", { folder: "Archive" }), /Unsupported visible entry/);
+  await assert.rejects(
+    f.content.copyFolder("content/Guides", { folder: "Archive" }),
+    /Unsupported visible entry/,
+  );
   assert.deepEqual(await fs.readdir(path.join(f.root, "content/Archive")), [".folder.yaml"]);
   assert.deepEqual(await f.content.read(doc.id), doc);
 });
 
-await test("folder copy rejects visible symlinks", { skip: process.platform === "win32" }, async (t) => {
-  const f = await fixture();
-  t.after(f.cleanup);
-  await fs.symlink(path.join(f.root, "content/Archive"), path.join(f.root, "content/Guides/Alias"));
-  await assert.rejects(f.content.copyFolder("content/Guides", { folder: "Archive" }), /Unsupported filesystem entry/);
-  assert.deepEqual(await fs.readdir(path.join(f.root, "content/Archive")), [".folder.yaml"]);
-});
+await test(
+  "folder copy rejects visible symlinks",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const f = await fixture();
+    t.after(f.cleanup);
+    await fs.symlink(
+      path.join(f.root, "content/Archive"),
+      path.join(f.root, "content/Guides/Alias"),
+    );
+    await assert.rejects(
+      f.content.copyFolder("content/Guides", { folder: "Archive" }),
+      /Unsupported filesystem entry/,
+    );
+    assert.deepEqual(await fs.readdir(path.join(f.root, "content/Archive")), [".folder.yaml"]);
+  },
+);
