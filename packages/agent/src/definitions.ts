@@ -1,7 +1,13 @@
 import * as fs from "node:fs/promises";
 import { parseDocument } from "yaml";
 import { z } from "zod";
-import { decodeName, encodeName, portableKey, type AgentGrants, type Workspace } from "../../core/src/index.js";
+import {
+  decodeName,
+  encodeName,
+  portableKey,
+  type AgentGrants,
+  type Workspace,
+} from "../../core/src/index.js";
 import { readText, relativeParts, safePath } from "../../core/src/filesystem.js";
 import type { AgentRunOptions } from "./runtime.js";
 
@@ -19,21 +25,28 @@ const folderSchema = z.string().refine((folder) => {
   }
 }, "Expected a canonical encoded folder relative to content");
 
-const grantsSchema = z.object({
-  read: z.array(z.string().uuid()).default([]),
-  write: z.array(z.string().uuid()).default([]),
-  createFolder: folderSchema.optional(),
-}).strict();
+const grantsSchema = z
+  .object({
+    read: z.array(z.string().uuid()).default([]),
+    write: z.array(z.string().uuid()).default([]),
+    createFolder: folderSchema.optional(),
+  })
+  .strict();
 
 /** Version-one persistent Agent configuration; requested grants are a ceiling, not authority. */
-export const agentDefinitionSchema = z.object({
-  schema_version: z.literal(1),
-  name: z.string().trim().min(1).max(120),
-  model: z.string().regex(/^[^/\s]+\/[^\s]+$/),
-  instructions: z.string().max(32000).refine((value) => Boolean(value.trim()), "Instructions cannot be empty"),
-  filesystem: z.enum(["snapshot", "live", "live-edit"]).default("snapshot"),
-  grants: grantsSchema.default({}),
-}).strict();
+export const agentDefinitionSchema = z
+  .object({
+    schema_version: z.literal(1),
+    name: z.string().trim().min(1).max(120),
+    model: z.string().regex(/^[^/\s]+\/[^\s]+$/),
+    instructions: z
+      .string()
+      .max(32000)
+      .refine((value) => Boolean(value.trim()), "Instructions cannot be empty"),
+    filesystem: z.enum(["snapshot", "live", "live-edit"]).default("snapshot"),
+    grants: grantsSchema.default({}),
+  })
+  .strict();
 
 /** Validated definition selected by the trusted operator. */
 export type AgentDefinition = z.infer<typeof agentDefinitionSchema>;
@@ -48,17 +61,24 @@ export type AgentDefinition = z.infer<typeof agentDefinitionSchema>;
  * @returns Validated Agent definition.
  * @throws Error if the identifier, filesystem entry or schema is invalid.
  */
-export async function loadAgentDefinition(workspace: Workspace, id: string): Promise<AgentDefinition> {
+export async function loadAgentDefinition(
+  workspace: Workspace,
+  id: string,
+): Promise<AgentDefinition> {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(id) || encodeName(id) !== id) {
     throw new Error("Invalid Agent definition identifier");
   }
   const name = id + ".yaml";
   const directory = await safePath(workspace.root, "agents");
-  const matches = (await fs.readdir(directory)).filter((entry) => portableKey(entry) === portableKey(name));
+  const matches = (await fs.readdir(directory)).filter(
+    (entry) => portableKey(entry) === portableKey(name),
+  );
   if (matches.length !== 1 || matches[0] !== name) {
     throw new Error("Agent definition unavailable or ambiguous");
   }
-  const yaml = parseDocument(await readText(workspace.root, "agents/" + name), { uniqueKeys: true });
+  const yaml = parseDocument(await readText(workspace.root, "agents/" + name), {
+    uniqueKeys: true,
+  });
   if (yaml.errors.length) {
     throw new Error("Invalid Agent definition YAML");
   }
@@ -78,7 +98,11 @@ export async function loadAgentDefinition(workspace: Workspace, id: string): Pro
  * @returns Options for the existing scoped Agent runtime.
  * @throws Error if configuration or approved grants exceed the requested scope.
  */
-export function resolveAgentDefinition(definition: AgentDefinition, prompt: string, approved: AgentGrants): AgentRunOptions {
+export function resolveAgentDefinition(
+  definition: AgentDefinition,
+  prompt: string,
+  approved: AgentGrants,
+): AgentRunOptions {
   const config = agentDefinitionSchema.parse(definition);
   const grants = grantsSchema.parse(approved);
   const readable = new Set([...config.grants.read, ...config.grants.write]);

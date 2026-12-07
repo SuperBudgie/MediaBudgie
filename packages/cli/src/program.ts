@@ -256,10 +256,11 @@ function registerAgentCommand(program: Command): void {
       if (Boolean(options.model) === Boolean(options.definition)) {
         throw new Error("Choose exactly one of --model or --definition");
       }
-      if (options.definition && (
-        command.getOptionValueSource("liveFilesystem") === "cli" ||
-        command.getOptionValueSource("nativeEdit") === "cli"
-      )) {
+      if (
+        options.definition &&
+        (command.getOptionValueSource("liveFilesystem") === "cli" ||
+          command.getOptionValueSource("nativeEdit") === "cli")
+      ) {
         throw new Error("The saved Agent definition selects the filesystem profile");
       }
       const workspace = await openWorkspace(program);
@@ -270,17 +271,20 @@ function registerAgentCommand(program: Command): void {
       };
       const { runAgent } = await import("../../agent/src/runtime.js");
       if (options.definition) {
-        const { loadAgentDefinition, resolveAgentDefinition } = await import("../../agent/src/definitions.js");
+        const { loadAgentDefinition, resolveAgentDefinition } =
+          await import("../../agent/src/definitions.js");
         const definition = await loadAgentDefinition(workspace, options.definition);
         printJson(await runAgent(workspace, resolveAgentDefinition(definition, prompt, grants)));
       } else {
-        printJson(await runAgent(workspace, {
-          model: options.model!,
-          liveFilesystem: options.liveFilesystem,
-          nativeEdit: options.nativeEdit,
-          prompt,
-          grants,
-        }));
+        printJson(
+          await runAgent(workspace, {
+            model: options.model!,
+            liveFilesystem: options.liveFilesystem,
+            nativeEdit: options.nativeEdit,
+            prompt,
+            grants,
+          }),
+        );
       }
     });
 }

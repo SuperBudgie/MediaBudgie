@@ -73,7 +73,9 @@ export async function runAgent(
         (options.nativeEdit
           ? "Read the target with the native read tool before each native edit. Edit only its Markdown body, never frontmatter. Use domain tools for creation and revision-checked updates."
           : "Use list_content and read_content for current UUIDs and revisions, and only granted domain tools to make changes.") +
-        (options.instructions ? "\n\nSelected Agent authoring instructions:\n" + options.instructions : ""),
+        (options.instructions
+          ? "\n\nSelected Agent authoring instructions:\n" + options.instructions
+          : ""),
       model: options.model as `${string}/${string}`,
       ...(snapshot ? { workspace: agentWorkspace } : {}),
       tools,
