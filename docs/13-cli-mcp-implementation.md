@@ -55,4 +55,4 @@ The MCP server is a trusted local process. The launcher defines its grants; do n
 - Configuration templates are placeholders, not a working editor or site theme. Markdown validation does not yet cover every extension and arbitrary CSS/template dependency.
 - Automated unit and MCP in-memory protocol tests are provided; test results must be verified separately.
 
-Next milestone: persistent Agent definitions, bounded interactive Agent sessions and representative end-to-end authoring tests; then the shared renderer/template and editor prototype. See [20 — Framework-first filesystem design](20-framework-first-filesystem.md).
+Persistent Agent definitions are loaded from local YAML with explicit per-run grant approval; see [21 — Persistent Agent definitions](21-agent-definitions.md). Next milestone: bounded interactive Agent sessions and representative end-to-end authoring tests; then the shared renderer/template and editor prototype. See [20 — Framework-first filesystem design](20-framework-first-filesystem.md).
