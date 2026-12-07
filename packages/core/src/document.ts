@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isMap, isScalar, parseDocument, stringify } from "yaml";
 import { z } from "zod";
 
@@ -164,4 +165,24 @@ export function editMarkdown(
   const separator =
     nextBody && !prefix.endsWith("\n") ? (prefix.includes("\r\n") ? "\r\n" : "\n") : "";
   return prefix + separator + nextBody;
+}
+
+/**
+ * Duplicates Markdown as a new private document without changing its body.
+ *
+ * @remarks Preserve author metadata and comments; reset identity and publication
+ * fields. No relative reference rewriting or publication state is copied.
+ * @param source - Validated source document.
+ * @returns Complete new Markdown source.
+ * @throws Error if the source or resulting metadata is invalid.
+ */
+export function copyMarkdown(source: string): string {
+  const parsed = parseMarkdown(source);
+  parsed.yaml.set("id", randomUUID());
+  parsed.yaml.set("created_at", new Date().toISOString());
+  parsed.yaml.set("visibility", "private");
+  parsed.yaml.delete("published_at");
+  propertiesSchema.parse(parsed.yaml.toJS({ maxAliasCount: 0 }));
+  const bom = parsed.prefix.startsWith("\uFEFF") ? "\uFEFF" : "";
+  return bom + "---\n" + parsed.yaml.toString() + "---\n" + parsed.body;
 }

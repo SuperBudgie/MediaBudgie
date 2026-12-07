@@ -22,6 +22,7 @@ import {
 } from "./filesystem.js";
 import {
   contentTypeSchema,
+  copyMarkdown,
   documentIdentity,
   editMarkdown,
   newMarkdown,
@@ -89,12 +90,23 @@ export interface MoveDocumentInput extends MoveDestination {
   revision: string;
 }
 
-/** Completed native move (or no-op), with explicit path confirmation status. */
-export interface MoveResult {
+/** Completed file operation, with explicit path confirmation status. */
+export interface PathResult {
   /** Stored path if confirmed; otherwise the attempted destination path. */
   path: string;
-  /** False means the rename succeeded but the stored spelling could not be checked. */
+  /** False means publication succeeded but the stored spelling could not be checked. */
   pathConfirmed: boolean;
+}
+
+/** Completed native move or no-op. */
+export type MoveResult = PathResult;
+
+/** Expected source identity location and destination for a document copy. */
+export type CopyDocumentInput = MoveDocumentInput;
+
+/** Completed folder copy with the count of newly created documents. */
+export interface FolderCopyResult extends PathResult {
+  documents: number;
 }
 
 /** Input for an optimistic document update. */
@@ -159,8 +171,12 @@ async function renameContent(
   source: string,
   destination: string,
 ): Promise<MoveResult> {
-  const attempted = storedRelativePath(root, destination);
   await fs.rename(source, destination);
+  return confirmPublishedPath(root, storedRelativePath(root, destination));
+}
+
+// Publication is already complete. Lookup is advisory, not a second commit.
+async function confirmPublishedPath(root: string, attempted: string): Promise<PathResult> {
   try {
     return {
       path: storedRelativePath(root, await exactContentPath(root, attempted)),
@@ -487,6 +503,142 @@ export class ContentService {
       await assertAvailable(directory, name);
       return renameContent(root, original, path.join(directory, name));
     });
+  }
+
+  /**
+   * Copies a document into a new private, unpublished document.
+   *
+   * @remarks Trusted callers only. The body and author metadata are preserved,
+   * but the copy receives a new identity and creation time. Links are not
+   * rewritten. Destination publication is exclusive; no existing file changes.
+   * @param id - Original document UUID.
+   * @param input - Expected source path/revision and optional destination.
+   * @returns New document and destination path confirmation status.
+   * @throws Error on stale source, collision, invalid destination or failed publication.
+   */
+  async copy(id: string, input: CopyDocumentInput): Promise<Document & PathResult> {
+    const requested = { ...input };
+    const root = this.workspace.root;
+    return withWriteLock(root, async () => {
+      const doc = await this.read(id);
+      if (
+        doc.revision !== requested.revision ||
+        doc.path.normalize("NFC") !== requested.expectedPath.normalize("NFC")
+      ) {
+        throw new Error("Revision or path conflict");
+      }
+      const parent = moveParent(doc.path, requested.folder);
+      const name = documentFilename(requested.title ?? doc.title);
+      const directory = await exactContentPath(root, parent);
+      if (!(await fs.lstat(directory)).isDirectory()) {
+        throw new Error("Expected destination directory");
+      }
+      await assertAvailable(directory, name);
+      const source = await readText(root, doc.path);
+      if (revisionOf(source) !== requested.revision) {
+        throw new Error("Revision or path conflict");
+      }
+      const copied = copyMarkdown(source);
+      const parsed = parseMarkdown(copied);
+      const attempted = storedRelativePath(root, path.join(directory, name));
+      const result = this.toDocument(attempted, copied, parsed.properties, parsed.body);
+      await atomicWrite(root, attempted, copied);
+      return { ...result, ...(await confirmPublishedPath(root, attempted)) };
+    });
+  }
+
+  /**
+   * Copies a content folder and its navigable Markdown descendants.
+   *
+   * @remarks Trusted callers only. Build the copy in a hidden sibling and
+   * publish it with one native rename. No existing files change, no journal
+   * is needed. Hidden files are not copied; collection configurations start
+   * with defaults so public landing-page approval is not inherited.
+   * @param source - Existing encoded workspace-relative folder path.
+   * @param input - Optional destination parent and display title.
+   * @returns Published destination and number of new documents.
+   * @throws Error before publication on invalid paths, collisions or copy failure.
+   */
+  async copyFolder(source: string, input: MoveDestination): Promise<FolderCopyResult> {
+    const requested = { ...input };
+    const root = this.workspace.root;
+    return withWriteLock(root, async () => {
+      assertCanonicalFolder(source);
+      if (source === "content") {
+        throw new Error("Cannot copy the content root");
+      }
+      const original = await exactContentPath(root, source);
+      if (!(await fs.lstat(original)).isDirectory()) {
+        throw new Error("Expected source directory");
+      }
+      const parent = moveParent(source, requested.folder);
+      const name = encodeName(requested.title ?? decodeName(path.posix.basename(source)));
+      const key = portableKey(source);
+      const parentKey = portableKey(parent);
+      if (parentKey === key || parentKey.startsWith(key + "/")) {
+        throw new Error("Cannot copy a folder into itself or its descendant");
+      }
+      const directory = await exactContentPath(root, parent);
+      if (!(await fs.lstat(directory)).isDirectory()) {
+        throw new Error("Expected destination directory");
+      }
+      await assertAvailable(directory, name);
+      const staging = path.join(directory, ".mediabudgie-" + randomUUID() + ".tmp");
+      await fs.mkdir(staging, { mode: 0o700 });
+      let documents: number;
+      try {
+        documents = await this.copyFolderContents(
+          storedRelativePath(root, original),
+          storedRelativePath(root, staging),
+        );
+        await assertAvailable(directory, name);
+        await fs.rename(staging, path.join(directory, name));
+      } catch (error) {
+        try {
+          await fs.rm(staging, { recursive: true, force: true });
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], "Folder copy failed; staging cleanup failed", { cause: error });
+        }
+        throw error;
+      }
+      const result = await confirmPublishedPath(root, storedRelativePath(root, path.join(directory, name)));
+      return { ...result, documents };
+    });
+  }
+
+  private async copyFolderContents(source: string, destination: string): Promise<number> {
+    const root = this.workspace.root;
+    const entries = await fs.readdir(await safePath(root, source), { withFileTypes: true });
+    const names = new Set<string>();
+    let count = 0;
+    await atomicWrite(root, destination + "/.folder.yaml", "{}\n");
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) {
+        continue;
+      }
+      const key = portableKey(entry.name);
+      if (names.has(key)) {
+        throw new Error("Ambiguous portable filename in source folder");
+      }
+      names.add(key);
+      const from = source + "/" + entry.name;
+      const to = destination + "/" + entry.name;
+      const stat = await fs.lstat(await safePath(root, from));
+      checkComponentLength(entry.name);
+      if (stat.isDirectory()) {
+        decodeName(entry.name);
+        await fs.mkdir(await safePath(root, to, true));
+        count += await this.copyFolderContents(from, to);
+      } else if (stat.isFile() && entry.name.endsWith(".md")) {
+        titleFromFilename(entry.name);
+        const copied = copyMarkdown(await readText(root, from));
+        await atomicWrite(root, to, copied);
+        count++;
+      } else {
+        throw new Error("Unsupported visible entry in source folder: " + JSON.stringify(from));
+      }
+    }
+    return count;
   }
 
   /**

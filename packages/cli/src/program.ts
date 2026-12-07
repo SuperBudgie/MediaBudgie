@@ -9,6 +9,7 @@ import {
   type ContentType,
   type MoveDestination,
   type MoveDocumentInput,
+  type CopyDocumentInput,
 } from "../../core/src/index.js";
 import { runMcp } from "./mcp.js";
 
@@ -130,6 +131,17 @@ function registerWorkspaceCommands(program: Command): void {
       const content = new ContentService(await openWorkspace(program));
       printJson(await content.moveFolder(options.path, options));
     });
+
+  folder
+    .command("copy")
+    .description("Copy a folder and its documents as new private content")
+    .requiredOption("--path <path>", "Current workspace-relative encoded folder path")
+    .option("--folder <path>", "New encoded parent relative to content; empty for root")
+    .option("--title <title>", "New display title")
+    .action(async (options: MoveDestination & { path: string }) => {
+      const content = new ContentService(await openWorkspace(program));
+      printJson(await content.copyFolder(options.path, options));
+    });
 }
 
 function registerContentCommands(program: Command): void {
@@ -177,6 +189,19 @@ function registerContentCommands(program: Command): void {
     .action(async (options: MoveDocumentInput & { id: string }) => {
       const service = new ContentService(await openWorkspace(program));
       printJson(await service.move(options.id, options));
+    });
+
+  content
+    .command("copy")
+    .description("Copy a document as new private content")
+    .requiredOption("--id <uuid>", "Source document UUID")
+    .requiredOption("--expected-path <path>", "Current workspace-relative path from read")
+    .requiredOption("--revision <hash>", "Expected revision from read")
+    .option("--folder <path>", "New encoded parent relative to content; empty for root")
+    .option("--title <title>", "New display title")
+    .action(async (options: CopyDocumentInput & { id: string }) => {
+      const service = new ContentService(await openWorkspace(program));
+      printJson(await service.copy(options.id, options));
     });
 
   addBodyOptions(
