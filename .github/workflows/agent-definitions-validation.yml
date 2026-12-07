@@ -1,0 +1,21 @@
+name: Validate Agent definitions
+on:
+  push:
+    branches: [feat/agent-definitions]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run format
+      - name: Export normalized source
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; for (const path of ["packages/agent/src/definitions.ts","packages/agent/src/runtime.ts","packages/cli/src/program.ts","tests/agent-definitions.test.ts"]) console.log("NORMALIZED:" + JSON.stringify({path, content: fs.readFileSync(path, "utf8")}))'
+      - run: npm run check

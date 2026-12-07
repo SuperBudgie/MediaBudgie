@@ -30,7 +30,7 @@ export const agentDefinitionSchema = z.object({
   schema_version: z.literal(1),
   name: z.string().trim().min(1).max(120),
   model: z.string().regex(/^[^/\s]+\/[^\s]+$/),
-  instructions: z.string().refine((value) => Boolean(value.trim()), "Instructions cannot be empty").max(32000),
+  instructions: z.string().max(32000).refine((value) => Boolean(value.trim()), "Instructions cannot be empty"),
   filesystem: z.enum(["snapshot", "live", "live-edit"]).default("snapshot"),
   grants: grantsSchema.default({}),
 }).strict();
