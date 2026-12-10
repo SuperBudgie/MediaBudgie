@@ -51,3 +51,7 @@ Undecodable UTF-8, malformed YAML or a missing/invalid literal UUID does not ide
 ## Saved Agent definitions
 
 See [21 — Persistent Agent definitions](21-agent-definitions.md) for the local YAML schema and explicit per-run authorization. A definition can select an existing filesystem profile and request a grant ceiling; it cannot grant access on its own. The next milestone is bounded interactive sessions, not additional filesystem operations.
+
+## AgentController review
+
+The pin is now `@mastra/core@1.89.0`. The one-shot runtime is unchanged. [22 — AgentController integration design](22-agent-controller-design.md) records the next milestone, exact native API, session authorization boundary and acceptance tests. Do not implement a separate session or memory engine.
