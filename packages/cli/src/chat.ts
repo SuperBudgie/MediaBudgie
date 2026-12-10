@@ -1,0 +1,72 @@
+import { createInterface } from "node:readline";
+import type { Workspace } from "../../core/src/index.js";
+import { createAgentSession, type AgentSessionOptions } from "../../agent/src/session.js";
+
+/**
+ * Presents a single native Agent session in the terminal.
+ *
+ * @param workspace - Validated workspace.
+ * @param options - Reviewed launch settings and explicit grants.
+ */
+export async function chat(workspace: Workspace, options: AgentSessionOptions): Promise<void> {
+  const session = await createAgentSession(workspace, options, (event) => {
+    switch (event.type) {
+      case "message_update":
+        if (event.event.type === "text-delta") {
+          process.stdout.write(event.event.delta);
+        }
+        break;
+      case "tool_start":
+        process.stderr.write("\n[Tool: " + event.toolName + "]\n");
+        break;
+      case "tool_end":
+        if (event.isError) {
+          process.stderr.write("\n[Tool failed]\n");
+        }
+        break;
+      case "error":
+        process.stderr.write("\n[Agent error]\n");
+        break;
+      case "agent_end":
+        process.stdout.write("\n");
+        if (event.reason && event.reason !== "complete") {
+          process.stderr.write("[Agent " + event.reason + "]\n");
+        }
+        break;
+    }
+  });
+  const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const lines = createInterface({ input: process.stdin, output: process.stdout, terminal });
+  let interrupted = false;
+  const interrupt = () => {
+    interrupted = true;
+    lines.close();
+    void session.close().catch(() => {});
+  };
+  process.on("SIGINT", interrupt);
+  lines.on("SIGINT", interrupt);
+  try {
+    if (terminal) {
+      lines.setPrompt("You: ");
+      lines.prompt();
+    }
+    for await (const line of lines) {
+      if (interrupted || line.trim() === "/exit") {
+        break;
+      }
+      if (line.trim()) {
+        await session.send(line);
+      }
+      if (terminal && !interrupted) {
+        lines.prompt();
+      }
+    }
+  } finally {
+    process.off("SIGINT", interrupt);
+    lines.close();
+    await session.close();
+    if (interrupted) {
+      process.exitCode = 130;
+    }
+  }
+}
