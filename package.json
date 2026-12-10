@@ -36,6 +36,6 @@
     "remark-parse": "^11.0.0",
     "remark-gfm": "^4.0.1",
     "commander": "^13.1.0",
-    "@mastra/core": "1.86.0"
+    "@mastra/core": "1.89.0"
   }
 }

@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@mastra/core": "1.86.0"
+    "@mastra/core": "1.89.0"
   }
 }
