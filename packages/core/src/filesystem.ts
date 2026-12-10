@@ -146,10 +146,15 @@ async function assertNoLegacyJournal(root: string): Promise<void> {
  * @typeParam T - Protected operation result type.
  * @param root - Trusted workspace root.
  * @param task - Operation to run while holding the lock.
- * @returns The operation result.
- * @throws Error if locking or the task fails.
+ * @param onReleaseFailure - Optionally annotate a completed result if the lock could not be released.
+ * @returns The operation result, with the release failure annotation when supplied.
+ * @throws Error if locking or the task fails, or release fails without a handler.
  */
-export async function withWriteLock<T>(root: string, task: () => Promise<T>): Promise<T> {
+export async function withWriteLock<T>(
+  root: string,
+  task: () => Promise<T>,
+  onReleaseFailure?: (result: T) => T,
+): Promise<T> {
   const lock = path.join(root, ".mediabudgie-write.lock");
   const handle = await fs.open(lock, "wx", 0o600).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "EEXIST") {
@@ -157,14 +162,24 @@ export async function withWriteLock<T>(root: string, task: () => Promise<T>): Pr
     }
     throw error;
   });
+  let result: T;
+  let releaseFailed = false;
   try {
     await handle.writeFile(String(process.pid));
     await assertNoLegacyJournal(root);
-    return await task();
+    result = await task();
   } finally {
-    await handle.close();
-    await fs.unlink(lock);
+    try {
+      await handle.close();
+      await fs.unlink(lock);
+    } catch (error) {
+      if (!onReleaseFailure) {
+        throw error;
+      }
+      releaseFailed = true;
+    }
   }
+  return releaseFailed && onReleaseFailure ? onReleaseFailure(result) : result;
 }
 
 /**

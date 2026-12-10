@@ -302,6 +302,13 @@ await test("post-rename path lookup failure reports a completed move for documen
     const service = new ContentService(workspace);
     const rename = fs.rename;
     const readdir = fs.readdir;
+    const unlink = fs.unlink;
+    fs.unlink = async (file) => {
+      if (mode === "folder" && file.endsWith(".mediabudgie-write.lock")) {
+        throw new Error("Injected lock release failure");
+      }
+      return unlink(file);
+    };
     let renamed = false;
     let injected = false;
     fs.rename = async (...args) => {
@@ -339,13 +346,20 @@ await test("post-rename path lookup failure reports a completed move for documen
     const child = run(mode);
     assert.equal(child.status, 0, child.stderr);
     const output = JSON.parse(child.stdout) as {
-      result: { path: string; pathConfirmed: boolean; id?: string; revision?: string };
+      result: {
+        path: string;
+        pathConfirmed: boolean;
+        lockReleaseFailed?: true;
+        id?: string;
+        revision?: string;
+      };
       renamed: boolean;
       injected: boolean;
     };
     assert.equal(output.renamed, true);
     assert.equal(output.injected, true);
     assert.equal(output.result.pathConfirmed, false);
+    assert.equal(output.result.lockReleaseFailed, mode === "folder" ? true : undefined);
     if (mode === "document") {
       assert.equal(output.result.path, "content/Archive/Note.md");
       assert.equal(output.result.id, doc.id);
@@ -360,6 +374,11 @@ await test("post-rename path lookup failure reports a completed move for documen
       assert.equal(current.path, output.result.path + "/Nested.md");
       assert.deepEqual(await fs.readFile(path.join(f.root, current.path)), nestedBytes);
     }
-    await assert.rejects(fs.stat(path.join(f.root, ".mediabudgie-write.lock")), { code: "ENOENT" });
+    const lock = path.join(f.root, ".mediabudgie-write.lock");
+    if (mode === "folder") {
+      assert.ok((await fs.stat(lock)).isFile());
+    } else {
+      await assert.rejects(fs.stat(lock), { code: "ENOENT" });
+    }
   }
 });
