@@ -28,17 +28,17 @@ The filesystem profile selects an existing mode: snapshot (default), live, or li
 
 The file describes the maximum requested document grants. The trusted operator supplies actual grants for each run, exactly as with the existing CLI. No flags means no document access and no creation permission, even if the definition requests them. A read flag may select a UUID from either requested read or requested write. A write flag requires a requested write UUID. A creation flag must exactly match the requested encoded folder (empty string means content root). Out-of-scope approvals fail before model execution. Private creation still grants access to the newly created identity for that session only. Grants do not authorize movement, deletion, asset access, publication or metadata edits.
 
-This is a two-sided ceiling, not a persistent authorization database. Review the selected file before approving any grants; a synchronized definition can change its instructions, model and profile. Do not give a restricted agent the trusted CLI, source file access or permission to modify definitions. The existing Core authorization boundary remains unchanged. The file is read once per run, and config/grant arrays are defensively parsed.
+This is a two-sided ceiling, not a persistent authorization database. Review the selected definition with `agent show` before approving a run. Supply the displayed revision with `--definition-revision`. If synchronization changes the definition, the run fails before executing a model. Do not give a restricted agent the trusted CLI, source file access or permission to modify definitions. The existing Core authorization boundary remains unchanged. The file is read once per run, and config/grant arrays are defensively parsed.
 
 ## CLI
 
 ```bash
 npm run build
 npm run cli -- --workspace ./my-blog agent show writer
-npm run cli -- --workspace ./my-blog agent run --definition writer \
+npm run cli -- --workspace ./my-blog agent run --definition writer --definition-revision "<revision from agent show>" \
   --create-folder Knowledge "Draft an article on local-first publishing"
 ```
 
 The existing `agent run --model provider/model` command remains available for ad-hoc tasks. Choose exactly one of --model and --definition. With a definition, its profile controls native filesystem mode; explicit CLI filesystem flags are not accepted. Use repeatable --read/--write UUID flags for approved documents within the ceiling. The example assumes Knowledge exists and provider credentials are supplied via the local process environment, outside synchronized files. The model identifier is illustrative.
 
-`agent show` validates and displays a definition locally without invoking a model or granting access. There is no definition creation/update/list CLI, no automatic discovery/execution, and no credential or session persistence in this milestone. A later interactive session may reuse the validated definition and explicit approvals; session lifecycle and real model-provider integration remain separate acceptance work.
+`agent show` validates and displays a definition and its revision locally without invoking a model or granting access. There is no definition creation/update/list CLI, no automatic discovery/execution, and no credential or session persistence in this milestone. A later interactive session may reuse the validated definition and explicit approvals; session lifecycle and real model-provider integration remain separate acceptance work.

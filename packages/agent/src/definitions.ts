@@ -8,7 +8,7 @@ import {
   type AgentGrants,
   type Workspace,
 } from "../../core/src/index.js";
-import { readText, relativeParts, safePath } from "../../core/src/filesystem.js";
+import { readText, relativeParts, revisionOf, safePath } from "../../core/src/filesystem.js";
 import type { AgentRunOptions } from "./runtime.js";
 
 const folderSchema = z.string().refine((folder) => {
@@ -51,6 +51,12 @@ export const agentDefinitionSchema = z
 /** Validated definition selected by the trusted operator. */
 export type AgentDefinition = z.infer<typeof agentDefinitionSchema>;
 
+/** A validated definition and the revision of the source used to load it. */
+export interface LoadedAgentDefinition {
+  definition: AgentDefinition;
+  revision: string;
+}
+
 /**
  * Loads a named workspace Agent definition without evaluating code or expanding aliases.
  *
@@ -58,13 +64,13 @@ export type AgentDefinition = z.infer<typeof agentDefinitionSchema>;
  * authority. Only an explicitly selected, canonical ASCII identifier is accepted.
  * @param workspace - Open local workspace.
  * @param id - Lowercase identifier of an agents directory YAML file.
- * @returns Validated Agent definition.
+ * @returns Validated Agent definition and its source revision.
  * @throws Error if the identifier, filesystem entry or schema is invalid.
  */
 export async function loadAgentDefinition(
   workspace: Workspace,
   id: string,
-): Promise<AgentDefinition> {
+): Promise<LoadedAgentDefinition> {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(id) || encodeName(id) !== id) {
     throw new Error("Invalid Agent definition identifier");
   }
@@ -76,13 +82,17 @@ export async function loadAgentDefinition(
   if (matches.length !== 1 || matches[0] !== name) {
     throw new Error("Agent definition unavailable or ambiguous");
   }
-  const yaml = parseDocument(await readText(workspace.root, "agents/" + name), {
+  const source = await readText(workspace.root, "agents/" + name);
+  const yaml = parseDocument(source, {
     uniqueKeys: true,
   });
   if (yaml.errors.length) {
     throw new Error("Invalid Agent definition YAML");
   }
-  return agentDefinitionSchema.parse(yaml.toJS({ maxAliasCount: 0 }));
+  return {
+    definition: agentDefinitionSchema.parse(yaml.toJS({ maxAliasCount: 0 })),
+    revision: revisionOf(source),
+  };
 }
 
 /**

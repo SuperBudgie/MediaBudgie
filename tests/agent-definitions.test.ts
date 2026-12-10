@@ -50,7 +50,7 @@ await test("saved definitions select existing runtime profiles without granting 
       grants: { read: [f.readable.id], write: [f.writable.id], createFolder: "" },
     }),
   );
-  const definition = await loadAgentDefinition(f.workspace, "writer");
+  const { definition } = await loadAgentDefinition(f.workspace, "writer");
   const denied = resolveAgentDefinition(definition, "Draft", { read: [], write: [] });
   assert.equal(denied.model, base.model);
   assert.equal(denied.instructions, base.instructions);
@@ -99,7 +99,7 @@ await test("definition schema and loader reject unsafe or unsupported configurat
   const f = await fixture();
   t.after(f.cleanup);
   await fs.writeFile(f.file, stringify(base));
-  const def = await loadAgentDefinition(f.workspace, "writer");
+  const { definition: def } = await loadAgentDefinition(f.workspace, "writer");
   assert.equal(def.filesystem, "snapshot");
   assert.deepEqual(def.grants, { read: [], write: [] });
   for (const id of [
@@ -151,6 +151,21 @@ await test("definition CLI runs only approved configurations through the existin
   const f = await fixture();
   t.after(f.cleanup);
   await fs.writeFile(f.file, stringify({ ...base, grants: { read: [f.readable.id] } }));
+  let shown = "";
+  const capture = t.mock.method(process.stdout, "write", (chunk: string) => {
+    shown += chunk;
+    return true;
+  });
+  try {
+    await createProgram().parseAsync(["--workspace", f.root, "agent", "show", "writer"], {
+      from: "user",
+    });
+  } finally {
+    capture.mock.restore();
+  }
+  const { revision } = JSON.parse(shown) as { revision: string };
+  assert.match(revision, /^[a-f0-9]{64}$/);
+  const approval = ["--definition", "writer", "--definition-revision", revision];
   const generate = t.mock.method(Agent.prototype, "generate", () => {
     throw new Error("Stop before model execution");
   });
@@ -175,15 +190,20 @@ await test("definition CLI runs only approved configurations through the existin
     cli(["--definition", "writer", "--native-edit"]),
     /selects the filesystem profile/,
   );
-  await assert.rejects(
-    cli(["--definition", "writer", "--read", f.hidden.id]),
-    /exceed Agent definition scope/,
-  );
+  await assert.rejects(cli([...approval, "--read", f.hidden.id]), /exceed Agent definition scope/);
   assert.equal(generate.mock.callCount(), 0);
+  await assert.rejects(cli([...approval, "--read", f.readable.id]), /Stop before model execution/);
+  assert.equal(generate.mock.callCount(), 1);
+  await assert.rejects(cli(["--definition", "writer"]), /require --definition-revision/);
   await assert.rejects(
-    cli(["--definition", "writer", "--read", f.readable.id]),
-    /Stop before model execution/,
+    cli(["--model", base.model, "--definition-revision", revision]),
+    /requires --definition/,
   );
+  await fs.writeFile(
+    f.file,
+    stringify({ ...base, model: "other/model", grants: { read: [f.readable.id] } }),
+  );
+  await assert.rejects(cli([...approval, "--read", f.readable.id]), /Agent definition changed/);
   assert.equal(generate.mock.callCount(), 1);
   await assert.rejects(
     runAgent(
