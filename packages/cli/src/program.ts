@@ -238,6 +238,30 @@ function registerAgentCommand(program: Command): void {
     });
 
   agent
+    .command("chat")
+    .description("Start a fresh scoped Agent conversation; authorized content may be sent to the model provider")
+    .requiredOption("--definition <id>", "Saved Agent definition")
+    .requiredOption("--definition-revision <hash>", "Approve the saved definition revision from agent show")
+    .option("--read <uuid>", "Grant document read access; repeatable", appendGrant)
+    .option("--write <uuid>", "Grant document body-write access; repeatable", appendGrant)
+    .option("--create-folder <path>", "Grant private creation in one encoded content folder; empty for root")
+    .action(async (options: AgentOptions) => {
+      const workspace = await openWorkspace(program);
+      const { loadAgentDefinition, resolveAgentDefinition } = await import("../../agent/src/definitions.js");
+      const { definition, revision } = await loadAgentDefinition(workspace, options.definition!);
+      if (revision !== options.definitionRevision) {
+        throw new Error("Agent definition changed; inspect it again with agent show");
+      }
+      const approved = resolveAgentDefinition(definition, "", {
+        read: options.read ?? [],
+        write: options.write ?? [],
+        createFolder: options.createFolder,
+      });
+      const { chat } = await import("./chat.js");
+      await chat(workspace, { ...approved, model: approved.model as `${string}/${string}` });
+    });
+
+  agent
     .command("run <prompt>")
     .description(
       "Execute one Mastra agent task; authorized content may be sent to the model provider",
