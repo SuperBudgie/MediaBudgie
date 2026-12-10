@@ -96,6 +96,8 @@ export interface PathResult {
   path: string;
   /** False means publication succeeded but the stored spelling could not be checked. */
   pathConfirmed: boolean;
+  /** Present when the workspace lock could not be released after completion. */
+  lockReleaseFailed?: true;
 }
 
 /** Completed native move or no-op. */
@@ -140,6 +142,13 @@ function assertCanonicalFolder(relative: string): void {
   for (const component of relativeParts(relative).slice(1)) {
     decodeName(component);
   }
+}
+
+function withContentPathLock<T extends MoveResult>(
+  root: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  return withWriteLock(root, task, (result) => ({ ...result, lockReleaseFailed: true }));
 }
 
 // Check actual directory entries, not only lstat, so a case-insensitive host
@@ -425,7 +434,7 @@ export class ContentService {
   async move(id: string, input: MoveDocumentInput): Promise<Document & MoveResult> {
     const requested = { ...input };
     const root = this.workspace.root;
-    return withWriteLock(root, async () => {
+    return withContentPathLock(root, async () => {
       const doc = await this.read(id);
       if (
         doc.revision !== requested.revision ||
@@ -475,7 +484,7 @@ export class ContentService {
   async moveFolder(source: string, input: MoveDestination): Promise<MoveResult> {
     const requested = { ...input };
     const root = this.workspace.root;
-    return withWriteLock(root, async () => {
+    return withContentPathLock(root, async () => {
       assertCanonicalFolder(source);
       if (source === "content") {
         throw new Error("Cannot move the content root");
@@ -519,7 +528,7 @@ export class ContentService {
   async copy(id: string, input: CopyDocumentInput): Promise<Document & PathResult> {
     const requested = { ...input };
     const root = this.workspace.root;
-    return withWriteLock(root, async () => {
+    return withContentPathLock(root, async () => {
       const doc = await this.read(id);
       if (
         doc.revision !== requested.revision ||
@@ -562,7 +571,7 @@ export class ContentService {
   async copyFolder(source: string, input: MoveDestination): Promise<FolderCopyResult> {
     const requested = { ...input };
     const root = this.workspace.root;
-    return withWriteLock(root, async () => {
+    return withContentPathLock(root, async () => {
       assertCanonicalFolder(source);
       if (source === "content") {
         throw new Error("Cannot copy the content root");

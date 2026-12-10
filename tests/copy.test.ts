@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { Workspace, ContentService, AgentContentAccess } from "../packages/core/src/index.js";
 
 async function fixture() {
@@ -212,3 +213,50 @@ await test(
     assert.deepEqual(await fs.readdir(path.join(f.root, "content/Archive")), [".folder.yaml"]);
   },
 );
+
+await test("document and folder copies report publication when lock release fails", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const doc = await f.content.create({ title: "Guide", folder: "Guides", type: "note" });
+  const module = new URL("../packages/core/src/index.js", import.meta.url).href;
+  const script = `
+    import fs from "node:fs/promises";
+    import path from "node:path";
+    import { syncBuiltinESMExports } from "node:module";
+    import { Workspace, ContentService } from ${JSON.stringify(module)};
+    const workspace = await Workspace.open(process.argv[1]);
+    const doc = JSON.parse(process.argv[2]);
+    const service = new ContentService(workspace);
+    const lock = path.join(workspace.root, ".mediabudgie-write.lock");
+    const unlink = fs.unlink;
+    fs.unlink = async (file) => {
+      if (file === lock) throw new Error("Injected lock release failure");
+      return unlink(file);
+    };
+    syncBuiltinESMExports();
+    const result = process.argv[3] === "document"
+      ? await service.copy(doc.id, { expectedPath: doc.path, revision: doc.revision, title: "Duplicate" })
+      : await service.copyFolder("content/Guides", { title: "Duplicate" });
+    console.log(JSON.stringify(result));
+  `;
+  for (const kind of ["document", "folder"]) {
+    const child = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script, f.root, JSON.stringify(doc), kind],
+      { encoding: "utf8", timeout: 30000 },
+    );
+    assert.equal(child.status, 0, child.stderr);
+    const result = JSON.parse(child.stdout) as {
+      path: string;
+      pathConfirmed: boolean;
+      lockReleaseFailed?: true;
+    };
+    assert.equal(result.lockReleaseFailed, true);
+    assert.equal(result.pathConfirmed, true);
+    const copiedPath = kind === "document" ? result.path : result.path + "/Guide.md";
+    assert.ok((await fs.stat(path.join(f.root, copiedPath))).isFile());
+    const lock = path.join(f.root, ".mediabudgie-write.lock");
+    assert.ok((await fs.stat(lock)).isFile());
+    await fs.unlink(lock);
+  }
+});
