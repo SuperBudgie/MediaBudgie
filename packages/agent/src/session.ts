@@ -128,7 +128,7 @@ export async function createAgentSession(
     const storage = new InMemoryStore({ id });
     const memory = new Memory({
       storage,
-      options: { lastMessages: 40, semanticRecall: false, workingMemory: { enabled: false }, observationalMemory: false },
+      options: { lastMessages: 40, semanticRecall: false, workingMemory: { enabled: false }, observationalMemory: false, generateTitle: false },
     });
     const agent = new Agent({
       id: "mediabudgie-" + id,
