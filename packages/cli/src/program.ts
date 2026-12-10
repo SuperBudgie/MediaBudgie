@@ -220,20 +220,31 @@ function registerMcpCommand(program: Command): void {
 }
 
 interface AgentOptions extends McpOptions {
-  model: string;
+  model?: string;
+  definition?: string;
+  definitionRevision?: string;
   liveFilesystem?: boolean;
   nativeEdit?: boolean;
 }
 
 function registerAgentCommand(program: Command): void {
-  program
-    .command("agent")
-    .description("Run a scoped AI content task")
+  const agent = program.command("agent").description("Run a scoped AI content task");
+  agent
+    .command("show <id>")
+    .description("Inspect a saved Agent definition without granting access or running a model")
+    .action(async (id: string) => {
+      const { loadAgentDefinition } = await import("../../agent/src/definitions.js");
+      printJson(await loadAgentDefinition(await openWorkspace(program), id));
+    });
+
+  agent
     .command("run <prompt>")
     .description(
       "Execute one Mastra agent task; authorized content may be sent to the model provider",
     )
-    .requiredOption("--model <provider/model>", "Explicit model router identifier")
+    .option("--model <provider/model>", "Explicit model router identifier")
+    .option("--definition <id>", "Use a saved Agent definition and its filesystem profile")
+    .option("--definition-revision <hash>", "Approve the saved definition revision from agent show")
     .option("--live-filesystem", "Opt in to the live filesystem adapter", false)
     .option("--no-live-filesystem", "Use the read-only snapshot (default)")
     .option("--native-edit", "Enable native body editing (requires --live-filesystem)")
@@ -243,22 +254,50 @@ function registerAgentCommand(program: Command): void {
       "--create-folder <path>",
       "Grant private creation in one encoded content folder; empty for root",
     )
-    .action(async (prompt: string, options: AgentOptions) => {
+    .action(async (prompt: string, options: AgentOptions, command: Command) => {
+      if (Boolean(options.model) === Boolean(options.definition)) {
+        throw new Error("Choose exactly one of --model or --definition");
+      }
+      if (
+        options.definition &&
+        (command.getOptionValueSource("liveFilesystem") === "cli" ||
+          command.getOptionValueSource("nativeEdit") === "cli")
+      ) {
+        throw new Error("The saved Agent definition selects the filesystem profile");
+      }
+      if (options.definition && !options.definitionRevision) {
+        throw new Error("Saved Agent runs require --definition-revision from agent show");
+      }
+      if (!options.definition && options.definitionRevision !== undefined) {
+        throw new Error("--definition-revision requires --definition");
+      }
       const workspace = await openWorkspace(program);
-      const { runAgent } = await import("../../agent/src/runtime.js");
-      printJson(
-        await runAgent(workspace, {
-          model: options.model,
-          liveFilesystem: options.liveFilesystem,
-          nativeEdit: options.nativeEdit,
-          prompt,
-          grants: {
-            read: options.read ?? [],
-            write: options.write ?? [],
-            createFolder: options.createFolder,
-          },
-        }),
-      );
+      const grants = {
+        read: options.read ?? [],
+        write: options.write ?? [],
+        createFolder: options.createFolder,
+      };
+      if (options.definition) {
+        const { loadAgentDefinition, resolveAgentDefinition } =
+          await import("../../agent/src/definitions.js");
+        const { definition, revision } = await loadAgentDefinition(workspace, options.definition);
+        if (revision !== options.definitionRevision) {
+          throw new Error("Agent definition changed; inspect it again with agent show");
+        }
+        const { runAgent } = await import("../../agent/src/runtime.js");
+        printJson(await runAgent(workspace, resolveAgentDefinition(definition, prompt, grants)));
+      } else {
+        const { runAgent } = await import("../../agent/src/runtime.js");
+        printJson(
+          await runAgent(workspace, {
+            model: options.model!,
+            liveFilesystem: options.liveFilesystem,
+            nativeEdit: options.nativeEdit,
+            prompt,
+            grants,
+          }),
+        );
+      }
     });
 }
 
