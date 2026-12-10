@@ -2,13 +2,18 @@
 
 ## Principles
 
-Local files are authoritative; indexes are derived and rebuildable. Core owns content semantics, access rules and extension contracts. Storage plugins handle remote files; channel plugins handle external publication. The website renderer is built in, while Cloudflare and other hosting targets are deployment plugins.
+Local files are authoritative; indexes are derived and rebuildable. Core owns content semantics, access rules and extension contracts. Mastra owns embedded Agent orchestration and generic workspace tools. Its authorized filesystem provider bridges those tools to Core only where MediaBudgie rules apply; the provider is not an unrestricted host filesystem mount. Storage plugins handle remote files; channel plugins handle external publication. The website renderer is built in, while Cloudflare and other hosting targets are deployment plugins.
 
 ```mermaid
 flowchart TD
   U[User workspace] --> API[Workspace API]
-  A[AI agents / MCP / CLI] --> API
-  API --> ACL[Authorization and safe file operations]
+  A[Embedded Agent] --> M[Mastra workspace tools]
+  M --> P[Authorized filesystem provider]
+  A --> D[Content and publishing domain tools]
+  P --> ACL[Authorization and domain invariants]
+  D --> ACL
+  X[External MCP / trusted CLI] --> API
+  API --> ACL
   ACL --> CORE[Workspace / Content / Theme / Assets]
   CORE --> FS[Local files]
   CORE --> EDIT[Shared content model and templates]
@@ -31,7 +36,8 @@ flowchart TD
 |---|---|
 | Workspace | Open, initialize and configure local workspaces and libraries |
 | Content | Content schemas, file tree and document identity |
-| File service | Atomic writes, native rename/move, file watching, revision conflicts |
+| Filesystem safety helpers (within Core) | Path and filename rules, exclusive creation, atomic writes, revision checks; only the operations required by domain workflows |
+| Mastra integration | Native workspace tool reuse, authorized provider, session lifecycle and explicit tool allowlist |
 | Editor | Content editing, properties, autosave and preview selection |
 | Theme | Tokens, layout, content and collection templates |
 | Website | Routes, collections, full-site preview and public static builds |
@@ -67,8 +73,9 @@ Galley and Stencila may be studied as architectural references; no CMS fork is r
 
 ```text
 apps/desktop/
-packages/{workspace,content,file-service,editor,theme,website,assets}/
-packages/{storage-sdk,channel-sdk,plugin-runtime,agent,permissions,mcp}/
+packages/{core,agent,cli}/                 # Existing implementation
+packages/{editor,theme,website}/           # Add as real workflows require
+packages/{storage-sdk,channel-sdk,plugin-runtime}/
 plugins/storage/{local,git,s3}/
 plugins/channel/{cloudflare,wechat,xiaohongshu}/
 examples/workspace/
@@ -77,3 +84,5 @@ examples/workspace/
 Version SDK contracts and content schemas. Keep core domain tests independent of the GUI and external platforms.
 
 File operations do not depend on a complete reference graph. Authoring tolerates missing reference targets; explicit diagnostics and rendering resolve targets when needed. Optional link migration edits each selected document independently with revision checks and per-file results. The general-purpose multi-file journal is retired.
+
+See [20 — Framework-first filesystem design](20-framework-first-filesystem.md) for the pinned Mastra capability matrix, implementation ownership, existing PR disposition and roadmap. Do not require a complete CRUD layer before building the Agent, renderer or editor.

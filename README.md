@@ -42,7 +42,7 @@ See [coding standards](docs/14-coding-standards.md) for formatting, linting and 
 
 ## Embedded Agent
 
-See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent, native read-only workspace tools and model setup.
+See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent, native workspace tools and model setup. [Framework-first filesystem design](docs/20-framework-first-filesystem.md) is the authoritative implementation boundary and capability review. Reuse framework tools; implement only necessary domain rules and authorized provider behavior. The headless CLI is a development/operator interface, not a second general-purpose file manager. See [Persistent Agent definitions](docs/21-agent-definitions.md) for reusable local YAML configuration and explicit session approvals.
 
 ## File management and references
 

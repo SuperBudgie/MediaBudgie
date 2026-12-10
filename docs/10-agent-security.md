@@ -23,14 +23,15 @@ Filter names, indexes, search, backlinks, thumbnails, cache, logs, preview and d
 ## AI tools
 
 ```text
+Mastra native workspace tools (explicitly authorized)
 list_content, read_content, create_content, update_content
-move_content, rename_content, import_asset
+import_asset (future domain capability)
 list_templates, get_template_schema, create_template, update_template
 preview_website, render_content, list_channels, get_channel_capabilities
 prepare_publication, publish_content, get_publication_status
 ```
 
-Internal and external agents share authorization and audit mechanisms. Discover plugin capabilities dynamically. Agent definitions can specify model, prompt, skills and tool grants. Generate documents, media and templates as ordinary files. Treat content and external page instructions as untrusted data. Sending private material to an external model requires appropriate permission. Default new content to private.
+Embedded Agents reuse Mastra's native schemas and tool execution. External MCP remains a separate, deliberately small domain contract. The lists above include future domain tools, not a promise to expose all of them. Generic filesystem mutations are denied until a real workflow and an explicit authorization contract justify enabling them. A write grant currently means body edits only, not copy, rename, delete, folder creation, asset import or publication. Internal and external agents share authorization and audit mechanisms. Discover plugin capabilities dynamically. Agent definitions can specify model, prompt, skills and tool grants. Generate documents, media and templates as ordinary files. Treat content and external page instructions as untrusted data. Sending private material to an external model requires appropriate permission. Default new content to private.
 
 ## Secret handling
 

@@ -36,7 +36,7 @@ Create once means reuse a source and its assets, not force identical prose or me
 
 ## Non-goals for the initial release
 
-No separate category database, global persistent asset manifest, proprietary asset URI, SEO redirect history, or global publication-status enum. Arbitrary executable MDX in documents is not required. Video creation, analytics and advanced automation may follow the MVP; the video content type must be available from the initial data model.
+No separate category database, global persistent asset manifest, proprietary asset URI, SEO redirect history, global publication-status enum, or standalone general-purpose file-management backend. File organization remains a product UX requirement, not a requirement to duplicate the Agent framework's tools. Arbitrary executable MDX in documents is not required. Video creation, analytics and advanced automation may follow the MVP; the video content type must be available from the initial data model.
 
 ## Success criteria
 
