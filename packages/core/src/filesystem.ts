@@ -162,6 +162,10 @@ export async function withWriteLock<T>(
     }
     throw error;
   });
+  const release = async (): Promise<void> => {
+    await handle.close();
+    await fs.unlink(lock);
+  };
   let result: T;
   let releaseFailed = false;
   try {
@@ -169,14 +173,12 @@ export async function withWriteLock<T>(
     await assertNoLegacyJournal(root);
     result = await task();
   } finally {
-    try {
-      await handle.close();
-      await fs.unlink(lock);
-    } catch (error) {
-      if (!onReleaseFailure) {
-        throw error;
-      }
-      releaseFailed = true;
+    if (onReleaseFailure) {
+      await release().catch(() => {
+        releaseFailed = true;
+      });
+    } else {
+      await release();
     }
   }
   return releaseFailed && onReleaseFailure ? onReleaseFailure(result) : result;
