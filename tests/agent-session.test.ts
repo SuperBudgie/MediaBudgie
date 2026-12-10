@@ -36,9 +36,18 @@ function model(replies: Reply[], requests: string[]): AgentSessionOptions["model
               { type: "text-end", id: "text" },
             ]
           : [
-              { type: "tool-call", toolCallId: "call-" + requests.length, toolName: reply.toolName, input: JSON.stringify(reply.input) },
+              {
+                type: "tool-call",
+                toolCallId: "call-" + requests.length,
+                toolName: reply.toolName,
+                input: JSON.stringify(reply.input),
+              },
             ]),
-        { type: "finish", finishReason: "text" in reply ? "stop" : "tool-calls", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } },
+        {
+          type: "finish",
+          finishReason: "text" in reply ? "stop" : "tool-calls",
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        },
       ];
       return {
         warnings: [],
@@ -64,74 +73,129 @@ async function fixture() {
 }
 
 for (const liveFilesystem of [false, true]) {
-  await test("native session recalls prior turns and isolates grants (" + (liveFilesystem ? "live" : "snapshot") + ")", { timeout: 30000 }, async (t) => {
-    const f = await fixture();
-    t.after(f.cleanup);
-    const hidden = await f.content.create({ title: "Hidden", type: "article", body: "ungranted-secret" });
-    const requests: string[] = [];
-    const events: AgentControllerEvent[] = [];
-    const replies: Reply[] = [
-      { toolName: "create_content", input: { title: "Draft", type: "article", body: "draft-secret" } },
-      { text: "Created" },
-      { text: "Recalled" },
-    ];
-    const first = await createAgentSession(f.workspace, {
-      model: model(replies, requests),
-      grants: { read: [], write: [], createFolder: "" },
-      liveFilesystem,
-    }, (event) => events.push(event));
-    try {
-      await first.send("Remember marker-previous-turn and create a draft.");
-      const draft = (await f.content.tree()).find((entry) => entry.kind === "document" && entry.title === "Draft");
-      assert.ok(draft && draft.kind === "document");
-      const doc = await f.content.read(draft.id);
-      assert.equal(doc.body, "draft-secret");
-      assert.equal(doc.properties.visibility, "private");
-      await first.send("What did I ask?");
-      assert.equal(replies.length, 0);
-      assert.match(requests.at(-1)!, /marker-previous-turn/);
-      assert.match(requests[0]!, /create_content/);
-      assert.doesNotMatch(requests[0]!, /ungranted-secret|ask_user|submit_plan|task_write|mastra_workspace_write_file|mastra_workspace_delete/);
-      assert.ok(events.some((event) => event.type === "tool_start" && event.toolName === "create_content"));
-      assert.ok(events.some((event) => event.type === "message_update" && event.event.type === "text-delta"));
-      const otherRequests: string[] = [];
-      const other = await createAgentSession(f.workspace, {
-        model: model([{ toolName: "read_content", input: { id: doc.id } }, { text: "Denied" }], otherRequests),
-        grants: { read: [], write: [] },
-        liveFilesystem,
-      }, () => {});
+  await test(
+    "native session recalls prior turns and isolates grants (" +
+      (liveFilesystem ? "live" : "snapshot") +
+      ")",
+    { timeout: 30000 },
+    async (t) => {
+      const f = await fixture();
+      t.after(f.cleanup);
+      const hidden = await f.content.create({
+        title: "Hidden",
+        type: "article",
+        body: "ungranted-secret",
+      });
+      const requests: string[] = [];
+      const events: AgentControllerEvent[] = [];
+      const replies: Reply[] = [
+        {
+          toolName: "create_content",
+          input: { title: "Draft", type: "article", body: "draft-secret" },
+        },
+        { text: "Created" },
+        { text: "Recalled" },
+      ];
+      const first = await createAgentSession(
+        f.workspace,
+        {
+          model: model(replies, requests),
+          grants: { read: [], write: [], createFolder: "" },
+          liveFilesystem,
+        },
+        (event) => events.push(event),
+      );
       try {
-        await other.send("Read the document.");
-        assert.doesNotMatch(otherRequests.join("\n"), /marker-previous-turn|draft-secret|ungranted-secret/);
-        assert.match(otherRequests.at(-1)!, /Operation denied/);
-        assert.doesNotMatch(otherRequests[0]!, /create_content/);
+        await first.send("Remember marker-previous-turn and create a draft.");
+        const draft = (await f.content.tree()).find(
+          (entry) => entry.kind === "document" && entry.title === "Draft",
+        );
+        assert.ok(draft && draft.kind === "document");
+        const doc = await f.content.read(draft.id);
+        assert.equal(doc.body, "draft-secret");
+        assert.equal(doc.properties.visibility, "private");
+        await first.send("What did I ask?");
+        assert.equal(replies.length, 0);
+        assert.match(requests.at(-1)!, /marker-previous-turn/);
+        assert.match(requests[0]!, /create_content/);
+        assert.doesNotMatch(
+          requests[0]!,
+          /ungranted-secret|ask_user|submit_plan|task_write|mastra_workspace_write_file|mastra_workspace_delete/,
+        );
+        assert.ok(
+          events.some(
+            (event) => event.type === "tool_start" && event.toolName === "create_content",
+          ),
+        );
+        assert.ok(
+          events.some(
+            (event) => event.type === "message_update" && event.event.type === "text-delta",
+          ),
+        );
+        const otherRequests: string[] = [];
+        const other = await createAgentSession(
+          f.workspace,
+          {
+            model: model(
+              [{ toolName: "read_content", input: { id: doc.id } }, { text: "Denied" }],
+              otherRequests,
+            ),
+            grants: { read: [], write: [] },
+            liveFilesystem,
+          },
+          () => {},
+        );
+        try {
+          await other.send("Read the document.");
+          assert.doesNotMatch(
+            otherRequests.join("\n"),
+            /marker-previous-turn|draft-secret|ungranted-secret/,
+          );
+          assert.match(otherRequests.at(-1)!, /Operation denied/);
+          assert.doesNotMatch(otherRequests[0]!, /create_content/);
+        } finally {
+          await other.close();
+        }
+        assert.equal((await f.content.read(hidden.id)).body, "ungranted-secret");
       } finally {
-        await other.close();
+        await first.close();
       }
-      assert.equal((await f.content.read(hidden.id)).body, "ungranted-secret");
-    } finally {
       await first.close();
-    }
-    await first.close();
-    await assert.rejects(first.send("after close"), /closed/);
-  });
+      await assert.rejects(first.send("after close"), /closed/);
+    },
+  );
 }
 
 await test("chat rejects stale definition revisions and excess grants before runtime startup", async (t) => {
   const f = await fixture();
   t.after(f.cleanup);
   const doc = await f.content.create({ title: "Hidden", type: "article" });
-  await fs.writeFile(path.join(f.root, "agents/writer.yaml"), stringify({
-    schema_version: 1,
-    name: "Writer",
-    model: "openai/gpt-4.1-mini",
-    instructions: "Write.",
-  }));
+  await fs.writeFile(
+    path.join(f.root, "agents/writer.yaml"),
+    stringify({
+      schema_version: 1,
+      name: "Writer",
+      model: "openai/gpt-4.1-mini",
+      instructions: "Write.",
+    }),
+  );
   const { loadAgentDefinition } = await import("../packages/agent/src/definitions.js");
   const { revision } = await loadAgentDefinition(f.workspace, "writer");
-  const cli = (hash: string, args: string[] = []) => createProgram().parseAsync([
-    "--workspace", f.root, "agent", "chat", "--definition", "writer", "--definition-revision", hash, ...args,
-  ], { from: "user" });
+  const cli = (hash: string, args: string[] = []) =>
+    createProgram().parseAsync(
+      [
+        "--workspace",
+        f.root,
+        "agent",
+        "chat",
+        "--definition",
+        "writer",
+        "--definition-revision",
+        hash,
+        ...args,
+      ],
+      { from: "user" },
+    );
   await assert.rejects(cli("stale"), /definition changed/);
   await assert.rejects(cli(revision, ["--read", doc.id]), /exceed Agent definition scope/);
 });

@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { Agent } from "@mastra/core/agent";
-import { AgentController, type AgentControllerEvent, type Session } from "@mastra/core/agent-controller";
+import {
+  AgentController,
+  type AgentControllerEvent,
+  type Session,
+} from "@mastra/core/agent-controller";
 import { InMemoryStore } from "@mastra/core/storage";
 import type { ToolAction, ToolExecuteCallContext, ToolExecutionContext } from "@mastra/core/tools";
-import { createWorkspaceTools, WORKSPACE_TOOLS, Workspace as MastraWorkspace } from "@mastra/core/workspace";
+import {
+  createWorkspaceTools,
+  WORKSPACE_TOOLS,
+  Workspace as MastraWorkspace,
+} from "@mastra/core/workspace";
 import { Memory } from "@mastra/memory";
 import { AgentContentAccess, type Workspace } from "../../core/src/index.js";
 import { MediaBudgieFilesystem } from "./filesystem.js";
@@ -50,7 +58,9 @@ export async function createAgentSession(
     throw new Error("Native editing requires the live filesystem");
   }
   const access = new AgentContentAccess(workspace, options.grants);
-  const filesystem = options.liveFilesystem ? new MediaBudgieFilesystem(access, options.nativeEdit) : undefined;
+  const filesystem = options.liveFilesystem
+    ? new MediaBudgieFilesystem(access, options.nativeEdit)
+    : undefined;
   const snapshot = filesystem ? undefined : await createAgentSnapshot(access);
   const view = snapshot?.workspace ?? new MastraWorkspace({ filesystem });
   let accepting = true;
@@ -112,9 +122,13 @@ export async function createAgentSession(
           if (!accepting) {
             return Promise.reject(new Error("Agent session closed"));
           }
-          const operation = Promise.resolve().then(() => tool.execute.call(tool, input, isNative ? { ...context, workspace: view } : context));
+          const operation = Promise.resolve().then(() =>
+            tool.execute.call(tool, input, isNative ? { ...context, workspace: view } : context),
+          );
           admitted.add(operation);
-          return operation.finally(() => { admitted.delete(operation); });
+          return operation.finally(() => {
+            admitted.delete(operation);
+          });
         },
       };
     };
@@ -128,7 +142,13 @@ export async function createAgentSession(
     const storage = new InMemoryStore({ id });
     const memory = new Memory({
       storage,
-      options: { lastMessages: 40, semanticRecall: false, workingMemory: { enabled: false }, observationalMemory: false, generateTitle: false },
+      options: {
+        lastMessages: 40,
+        semanticRecall: false,
+        workingMemory: { enabled: false },
+        observationalMemory: false,
+        generateTitle: false,
+      },
     });
     const agent = new Agent({
       id: "mediabudgie-" + id,
@@ -144,14 +164,32 @@ export async function createAgentSession(
       agent,
       modes: [{ id: "author", name: "Author", availableTools: names }],
       defaultModeId: "author",
-      initialState: { permissionRules: { categories: {}, tools: Object.fromEntries(names.map((name) => [name, "allow"])) } },
+      initialState: {
+        permissionRules: {
+          categories: {},
+          tools: Object.fromEntries(names.map((name) => [name, "allow"])),
+        },
+      },
       maxSteps: 12,
       registerAgents: false,
       modelFallbacks: false,
-      disableBuiltinTools: ["ask_user", "submit_plan", "task_write", "task_update", "task_complete", "task_check", "subagent"],
+      disableBuiltinTools: [
+        "ask_user",
+        "submit_plan",
+        "task_write",
+        "task_update",
+        "task_complete",
+        "task_check",
+        "subagent",
+      ],
     });
     await controller.init();
-    session = await controller.createSession({ id, resourceId: id, ownerId: id, resumeLatestThread: false });
+    session = await controller.createSession({
+      id,
+      resourceId: id,
+      ownerId: id,
+      resumeLatestThread: false,
+    });
     const active = session;
     unsubscribe = active.subscribe(onEvent);
     return {
@@ -167,7 +205,7 @@ export async function createAgentSession(
         }
       },
       close() {
-        return closing ??= dispose();
+        return (closing ??= dispose());
       },
     };
   } catch (error) {
