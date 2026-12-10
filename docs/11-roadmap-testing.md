@@ -42,3 +42,5 @@ Highest risk: editor/site rendering agreement, Unicode and URL path semantics, i
 The current headless implementation has automated Core, CLI, MCP and Agent tests. Full editor/publishing integration, representative Agent performance measurements and independent security audit remain unvalidated.
 
 Reference diagnostics are optional and must not gate ordinary moves or saves. Test missing targets separately from unsafe paths, unauthorized references and stale revisions. Batch authoring assistance reports partial success without requiring rollback.
+
+The next Agent milestone uses Mastra AgentController, not a custom session engine. See [22](22-agent-controller-design.md) for the session isolation and cleanup acceptance gate.

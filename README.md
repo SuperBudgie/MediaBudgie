@@ -53,3 +53,5 @@ MediaBudgie uses standard relative Markdown links, immutable imported media, ato
 English is the official project language, including design documents, source identifiers, comments, commit messages, issues, pull requests, SDK documentation and default interface strings. This does not restrict user content: Unicode, internationalization and localized interfaces are core requirements.
 
 See [AGENTS.md](AGENTS.md) for repository-wide development guidance. Confirmed requirements take precedence over earlier proposals. All interfaces in the design documents are illustrative until implemented and validated.
+
+The pinned Mastra version and proposed native session integration are reviewed in [22 — AgentController integration design](docs/22-agent-controller-design.md).
