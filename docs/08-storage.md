@@ -1,4 +1,4 @@
-# 08 — Resource libraries and storage plugins
+# 08 — Resource libraries and storage connectors
 
 ## Model
 
@@ -54,7 +54,7 @@ References are author-managed. Explicit resource removal can leave broken refere
 ## Proposed storage SDK
 
 ```ts
-interface StoragePlugin {
+interface StorageConnector {
   manifest: StorageManifest;
   validateConfig(config: StorageConfig): Promise<void>;
   push(input: SyncInput): Promise<SyncResult>;
@@ -70,6 +70,6 @@ Candidate providers: local-only, generic Git/GitHub, S3/R2, later WebDAV. Remote
 
 ## Resource resolver
 
-For each authorized document reference, resolve to local resource library, validate existence/type/access and return local bytes for editing or a permitted remote URL/stream for publication. Pin resource versions or hashes in a publication snapshot. Deny paths outside libraries, secrets and unauthorized assets. Channel plugins do not need to know which storage provider owns a resource.
+For each authorized document reference, resolve to local resource library, validate existence/type/access and return local bytes for editing or a permitted remote URL/stream for publication. Pin resource versions or hashes in a publication snapshot. Deny paths outside libraries, secrets and unauthorized assets. Channel connectors do not need to know which storage provider owns a resource.
 
 Backlink lookup supports Markdown and known media frontmatter only. It is advisory and never a prerequisite for ordinary saves or removal. See [18 — Reference Manager](18-reference-manager.md).

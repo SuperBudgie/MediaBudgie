@@ -2,12 +2,14 @@
 
 ## Principles
 
-Local files are authoritative; indexes are derived and rebuildable. Core owns content semantics, access rules and extension contracts. Mastra owns embedded Agent orchestration and generic workspace tools. Its authorized filesystem provider bridges those tools to Core only where MediaBudgie rules apply; the provider is not an unrestricted host filesystem mount. Storage plugins handle remote files; channel plugins handle external publication. The website renderer is built in, while Cloudflare and other hosting targets are deployment plugins.
+[Agent packages](23-agent-packages.md) own all optional contributions. Core never imports Agent implementations. The host discovers manifests and activates the selected handler or conversation on demand.
+
+Local files are authoritative; indexes are derived and rebuildable. Core owns content semantics, access rules and extension contracts. Mastra owns embedded Agent orchestration and generic workspace tools. Its authorized filesystem provider bridges those tools to Core only where MediaBudgie rules apply; the provider is not an unrestricted host filesystem mount. Storage connectors handle remote files; channel connectors handle external publication. The website renderer is built in, while Cloudflare and other hosting targets are deployment connectors.
 
 ```mermaid
 flowchart TD
   U[User workspace] --> API[Workspace API]
-  A[Embedded Agent] --> M[Mastra workspace tools]
+  REG[Agent manager] --> A[Optional chat] --> M[Mastra workspace tools]
   M --> P[Authorized filesystem provider]
   A --> D[Content and publishing domain tools]
   P --> ACL[Authorization and domain invariants]
@@ -19,10 +21,12 @@ flowchart TD
   CORE --> EDIT[Shared content model and templates]
   EDIT --> WYS[WYSIWYG editor]
   EDIT --> SITE[Built-in website renderer]
-  CORE --> ST[Storage plugin runtime]
+  REG --> ST
+  REG --> CH
+  CORE --> ST[Storage connector runtime]
   ST --> REM[Git / S3 / R2]
   CORE --> SNAP[Authorized public snapshot]
-  SNAP --> CH[Channel plugin runtime]
+  SNAP --> CH[Channel connector runtime]
   SITE --> CH
   ST --> RES[Resource resolver]
   RES --> CH
@@ -47,11 +51,11 @@ flowchart TD
 | Agent and ACL | Principals, permissions, tools, process isolation and auditing |
 | Recent | Read-only aggregation of actual publication events |
 
-Local persistence, remote storage synchronization and publishing are separate operations. A successful local save says nothing about the remote state. Publishing freezes content, theme, template and asset versions before dispatch. Platform business states remain plugin-owned.
+Local persistence, remote storage synchronization and publishing are separate operations. A successful local save says nothing about the remote state. Publishing freezes content, theme, template and asset versions before dispatch. Platform business states remain connector-owned.
 
 ## Persistence and trust boundaries
 
-The default text library contains content, themes and non-secret configuration. Each media library has independent storage. Private workspaces must not be directly deployed. Runtime caches, job data, credentials and private audit records live outside synchronized libraries. Plugin runtime state is isolated by workspace and account; cross-device state synchronization is an open design question.
+The default text library contains content, themes and non-secret configuration. Each media library has independent storage. Private workspaces must not be directly deployed. Runtime caches, job data, credentials and private audit records live outside synchronized libraries. Connector runtime state is isolated by workspace and account; cross-device state synchronization is an open design question.
 
 ## Candidate technology stack (proposal)
 
@@ -75,9 +79,7 @@ Galley and Stencila may be studied as architectural references; no CMS fork is r
 apps/desktop/
 packages/{core,agent,cli}/                 # Existing implementation
 packages/{editor,theme,website}/           # Add as real workflows require
-packages/{storage-sdk,channel-sdk,plugin-runtime}/
-plugins/storage/{local,git,s3}/
-plugins/channel/{cloudflare,wechat,xiaohongshu}/
+agents/{writer,wechat,s3}/
 examples/workspace/
 ```
 

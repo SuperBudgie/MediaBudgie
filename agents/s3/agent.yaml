@@ -1,0 +1,10 @@
+schema_version: 1
+id: superbudgie.s3
+version: 0.1.0
+name: S3
+avatar: ☁️
+description: Preview object keys offline without transferring files.
+contributes:
+  storage:
+    - id: objects
+      title: S3 object key preview

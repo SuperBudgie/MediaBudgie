@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 export default tseslint.config(
   { ignores: ["dist/**", "node_modules/**"] },
   {
-    files: ["packages/**/*.ts", "tests/**/*.ts"],
+    files: ["agents/**/*.ts", "packages/**/*.ts", "tests/**/*.ts"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     languageOptions: { parserOptions: { projectService: true } },
     rules: {

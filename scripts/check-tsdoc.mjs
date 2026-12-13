@@ -67,7 +67,7 @@ function checkFile(filename, text) {
   ts.forEachChild(source, visit);
 }
 
-for (const filename of await sourcePaths("packages")) {
+for (const filename of [...(await sourcePaths("packages")), ...(await sourcePaths("agents"))]) {
   checkFile(filename, await readFile(filename, "utf8"));
 }
 

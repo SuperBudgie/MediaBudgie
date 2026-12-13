@@ -199,3 +199,29 @@ await test("chat rejects stale definition revisions and excess grants before run
   await assert.rejects(cli("stale"), /definition changed/);
   await assert.rejects(cli(revision, ["--read", doc.id]), /exceed Agent definition scope/);
 });
+
+await test("installed Writer supplies its private skill to a scoped Mastra session", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const { manageAgent } = await import("../packages/agent/src/manager.js");
+  const { openChatSession } = await import("../packages/agent/src/contributions.js");
+  const { loadAgentDefinition, resolveAgentDefinition } =
+    await import("../packages/agent/src/definitions.js");
+  const id = "superbudgie.writer";
+  await manageAgent(f.workspace, "install", "agents/writer");
+  const { definition } = await loadAgentDefinition(f.workspace, id);
+  const approved = resolveAgentDefinition(definition, "", { read: [], write: [] });
+  const requests: string[] = [];
+  const session = await openChatSession(id, [
+    f.workspace,
+    { ...approved, model: model([{ text: "OK" }], requests) },
+    () => {},
+  ]);
+  try {
+    await session.send("Review this sentence.");
+    assert.match(requests[0]!, /contradictory dates/);
+    assert.doesNotMatch(requests[0]!, /WeChat/);
+  } finally {
+    await Promise.all([session.close(), session.close()]);
+  }
+});

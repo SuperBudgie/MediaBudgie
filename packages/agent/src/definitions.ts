@@ -63,7 +63,7 @@ export interface LoadedAgentDefinition {
  * @remarks Definitions can be synchronized as text. They never establish session
  * authority. Only an explicitly selected, canonical ASCII identifier is accepted.
  * @param workspace - Open local workspace.
- * @param id - Lowercase identifier of an agents directory YAML file.
+ * @param id - Local definition name or qualified installed Agent ID.
  * @returns Validated Agent definition and its source revision.
  * @throws Error if the identifier, filesystem entry or schema is invalid.
  */
@@ -71,6 +71,10 @@ export async function loadAgentDefinition(
   workspace: Workspace,
   id: string,
 ): Promise<LoadedAgentDefinition> {
+  if (id.includes(".")) {
+    const { packageDefinition } = await import("./manager.js");
+    return packageDefinition(workspace, id);
+  }
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(id) || encodeName(id) !== id) {
     throw new Error("Invalid Agent definition identifier");
   }
