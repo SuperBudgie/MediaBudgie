@@ -26,6 +26,8 @@ type ExecutableTool = Omit<ToolAction<unknown, unknown>, "execute"> & {
 
 /** Trusted launch options. CLI launches resolve the reviewed definition before constructing these. */
 export type AgentSessionOptions = Omit<AgentRunOptions, "prompt" | "model"> & {
+  /** Reviewed package hash for installed chat sessions. */
+  packageRevision?: string;
   model: ConstructorParameters<typeof Agent>[0]["model"];
 };
 

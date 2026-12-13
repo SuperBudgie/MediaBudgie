@@ -1,7 +1,7 @@
 import type { createAgentSession } from "./session.js";
 import type { Workspace } from "../../core/src/index.js";
 import type { AgentManifest } from "./manifest.js";
-import { enabledPackage } from "./manager.js";
+import { enabledPackage, packageDefinition } from "./manager.js";
 
 /** Trusted host implementations receive only the input of an explicit manual action. */
 export interface Agent {
@@ -88,6 +88,15 @@ export async function openChatSession(
   args: Parameters<typeof createAgentSession>,
   factories = examples,
 ) {
+  async function checkApproval() {
+    if (id.includes(".")) {
+      const { revision } = await packageDefinition(args[0], id);
+      if (revision !== args[1].packageRevision) {
+        throw new Error("Agent package changed; review it again");
+      }
+    }
+  }
+  await checkApproval();
   const factory = factories.get(id);
   const agent: Agent = factory ? await factory() : new SkillsAgent();
   try {
@@ -103,7 +112,25 @@ export async function openChatSession(
         await agent.deactivate?.();
       }
     }
-    return { send: (prompt: string) => session.send(prompt), close: () => (closing ??= dispose()) };
+    const close = () => (closing ??= dispose());
+    return {
+      async send(prompt: string) {
+        if (closing) {
+          throw new Error("Agent session closed");
+        }
+        try {
+          await checkApproval();
+        } catch (error) {
+          await close();
+          throw error;
+        }
+        if (closing) {
+          throw new Error("Agent session closed");
+        }
+        return session.send(prompt);
+      },
+      close,
+    };
   } catch (error) {
     await agent.deactivate?.();
     throw error;

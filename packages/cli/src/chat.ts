@@ -15,6 +15,7 @@ export async function chat(
   workspace: Workspace,
   options: AgentSessionOptions,
 ): Promise<void> {
+  let failed = false;
   const session = await openChatSession(id, [
     workspace,
     options,
@@ -34,11 +35,13 @@ export async function chat(
           }
           break;
         case "error":
-          process.stderr.write("\n[Agent error]\n");
+          failed = true;
           break;
         case "agent_end":
           process.stdout.write("\n");
-          if (event.reason && event.reason !== "complete") {
+          if (event.reason === "error") {
+            failed = true;
+          } else if (event.reason && event.reason !== "complete") {
             process.stderr.write("[Agent " + event.reason + "]\n");
           }
           break;
@@ -66,6 +69,11 @@ export async function chat(
       }
       if (line.trim()) {
         await session.send(line);
+        if (failed && !interrupted) {
+          process.stderr.write("[Agent error]\n");
+          process.exitCode = 1;
+          break;
+        }
       }
       if (terminal && !interrupted) {
         lines.prompt();

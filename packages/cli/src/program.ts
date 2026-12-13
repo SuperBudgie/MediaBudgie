@@ -293,6 +293,7 @@ function registerAgentCommand(program: Command): void {
       const { chat } = await import("./chat.js");
       await chat(options.definition!, workspace, {
         ...approved,
+        packageRevision: revision,
         model: approved.model as `${string}/${string}`,
       });
     });
