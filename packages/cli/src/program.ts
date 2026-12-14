@@ -228,13 +228,82 @@ interface AgentOptions extends McpOptions {
 }
 
 function registerAgentCommand(program: Command): void {
-  const agent = program.command("agent").description("Run a scoped AI content task");
+  const agent = program
+    .command("agent")
+    .description("Manage Agents, invoke contributions and run scoped tasks");
+  agent
+    .command("list")
+    .description("List installed Agents and their enabled contributions")
+    .action(async () => {
+      const { listAgents } = await import("../../agent/src/manager.js");
+      printJson(await listAgents(await openWorkspace(program)));
+    });
+  for (const [action, description] of [
+    ["install", "Install an Agent from a local directory"],
+    ["enable", "Enable an installed Agent and its contributions"],
+    ["disable", "Disable an Agent and its contributions"],
+    ["uninstall", "Remove an Agent from this workspace"],
+    ["ai-on", "Allow AI chat and runs for this Agent"],
+    ["ai-off", "Block AI chat and runs while keeping manual actions available"],
+  ] as const) {
+    agent
+      .command(action + (action === "install" ? " <directory>" : " <id>"))
+      .description(description)
+      .action(async (target: string) => {
+        const { manageAgent } = await import("../../agent/src/manager.js");
+        printJson(await manageAgent(await openWorkspace(program), action, target));
+      });
+  }
+  agent
+    .command("invoke <id> <key> [input]")
+    .description("Run a manual contribution with explicit text input")
+    .action(async (id: string, key: string, input?: string) => {
+      const { invokeContribution } = await import("../../agent/src/contributions.js");
+      printJson(await invokeContribution(await openWorkspace(program), id, key, input ?? ""));
+    });
   agent
     .command("show <id>")
     .description("Inspect a saved Agent definition without granting access or running a model")
     .action(async (id: string) => {
       const { loadAgentDefinition } = await import("../../agent/src/definitions.js");
       printJson(await loadAgentDefinition(await openWorkspace(program), id));
+    });
+
+  agent
+    .command("chat")
+    .description(
+      "Start a fresh scoped Agent conversation; authorized content may be sent to the model provider",
+    )
+    .requiredOption("--definition <id>", "Saved Agent definition")
+    .requiredOption(
+      "--definition-revision <hash>",
+      "Approve the saved definition revision from agent show",
+    )
+    .option("--read <uuid>", "Grant document read access; repeatable", appendGrant)
+    .option("--write <uuid>", "Grant document body-write access; repeatable", appendGrant)
+    .option(
+      "--create-folder <path>",
+      "Grant private creation in one encoded content folder; empty for root",
+    )
+    .action(async (options: AgentOptions) => {
+      const workspace = await openWorkspace(program);
+      const { loadAgentDefinition, resolveAgentDefinition } =
+        await import("../../agent/src/definitions.js");
+      const { definition, revision } = await loadAgentDefinition(workspace, options.definition!);
+      if (revision !== options.definitionRevision) {
+        throw new Error("Agent definition changed; inspect it again with agent show");
+      }
+      const approved = resolveAgentDefinition(definition, "", {
+        read: options.read ?? [],
+        write: options.write ?? [],
+        createFolder: options.createFolder,
+      });
+      const { chat } = await import("./chat.js");
+      await chat(options.definition!, workspace, {
+        ...approved,
+        packageRevision: revision,
+        model: approved.model as `${string}/${string}`,
+      });
     });
 
   agent

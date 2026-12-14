@@ -2,7 +2,7 @@
 
 ## Review status
 
-This document reviews the exact upgraded SDK `@mastra/core@1.89.0` against MediaBudgie main at `afad6020f1fc42e8b7aa27fcded11f13a17c0437` (before upgrading). The official release was published on December 10, 2026 UTC; npm dist-tags confirmed latest = 1.89.0 during upgrade validation. Both existing dependency pins and the npm-generated lockfile are updated. The existing 46-test Linux suite passed with that dependency. No session implementation, new permissions or memory dependency is included in the upgrade.
+This document reviews the exact upgraded SDK `@mastra/core@1.89.0` against MediaBudgie main at `afad6020f1fc42e8b7aa27fcded11f13a17c0437` (before upgrading). The official release was published on December 10, 2026 UTC; npm dist-tags confirmed latest = 1.89.0 during upgrade validation. Both existing dependency pins and the npm-generated lockfile are updated. The existing 46-test Linux suite passed with that dependency. The upgrade itself included no session implementation, new permissions or memory dependency. The subsequent session branch adds the compatible memory package.
 
 D17–D19 remain authoritative. Reuse native framework capabilities; keep local content authoritative and authorization in Core. PRs #11 and #12 remain closed without merging. Persistent Agent definitions and revision-bound operator approval are retained unchanged.
 
@@ -28,7 +28,7 @@ Important differences from a naive integration: createSession defaults to resumi
 
 ## Minimal integration
 
-Start with one controller, backing Agent, native Memory instance and session per approved chat launch. Use unique runtime IDs, a session-local resource ID, fresh thread selection (resumeLatestThread false), no persistent store, no subagents, no mode/model switching, no channel/browser/sandbox/interval services. Validate exact memory package peer compatibility and use the native in-memory storage implementation in the next PR; core upgrade alone does not prove multi-turn recall. The SDK package manifest at the core release tag identifies @mastra/memory 1.44.0; this is a candidate, not a newly pinned dependency.
+Start with one controller, backing Agent, native Memory instance and session per approved chat launch. Use unique runtime IDs, a session-local resource ID, fresh thread selection (resumeLatestThread false), no persistent store, no subagents, no mode/model switching, no channel/browser/sandbox/interval services. Validate exact memory package peer compatibility and use the native in-memory storage implementation in the next PR; core upgrade alone does not prove multi-turn recall. The session branch pins @mastra/memory 1.44.0 and uses a new native InMemoryStore per launch.
 
 ```mermaid
 flowchart TD
@@ -51,7 +51,7 @@ Snapshot default remains unchanged for one-shot runs. For chat, explicitly docum
 
 ## User-facing first slice
 
-`agent chat --definition <id> --definition-revision <reviewed hash> [existing approval flags]` is a proposed terminal smoke-test interface; not implemented. Accept one user turn at a time, render native event output and allow cancellation; exit cleans up sessions even on errors. Avoid custom chat history, a session registry, a server, a database, or a general-purpose filesystem API. Keep history process-local and discard it at exit. Later UI should consume the same controller events rather than depend on terminal formatting.
+`agent chat --definition <id> --definition-revision <reviewed hash> [existing approval flags]` is the initial terminal interface in the session implementation branch. Accept one user turn at a time, render native event output and allow cancellation; exit cleans up sessions even on errors. Avoid custom chat history, a session registry, a server, a database, or a general-purpose filesystem API. Keep history process-local and discard it at exit. Later UI should consume the same controller events rather than depend on terminal formatting.
 
 ## Acceptance gate
 
@@ -64,3 +64,5 @@ Snapshot default remains unchanged for one-shot runs. For chat, explicitly docum
 - Execute real provider smoke testing with authorized content only when credentials and explicit permission are available. Do not claim provider execution or security isolation validated by unit tests alone.
 
 Keep this integration small. If an SDK contract is not sufficient, demonstrate the gap before adding a local abstraction. Shared history, persistent chat, cross-process workers, tool approval UI, multi-agent orchestration, Knowledge and observational memory are not first-slice requirements.
+
+The initial implementation limits memory to 40 recent messages and disables semantic recall, working memory and observational memory. Ctrl-C closes the session rather than resuming a potentially interrupted turn; already committed edits are not rolled back. No raw controller or thread handle is exported to the CLI. The CLI projects text and tool progress only, without raw tool arguments, results or provider errors. Tool admission closes before teardown and admitted tool operations are drained before filesystem disposal.

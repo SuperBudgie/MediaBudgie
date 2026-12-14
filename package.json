@@ -14,9 +14,9 @@
     "test": "npm run build && node --test dist/tests/*.test.js",
     "cli": "node dist/packages/cli/src/main.js",
     "check:docs": "node scripts/check-tsdoc.mjs",
-    "format": "prettier --write packages tests scripts eslint.config.mjs",
-    "lint": "eslint packages tests --max-warnings 0",
-    "format:check": "prettier --check packages tests scripts eslint.config.mjs",
+    "format": "prettier --write agents packages tests scripts eslint.config.mjs",
+    "lint": "eslint agents packages tests --max-warnings 0",
+    "format:check": "prettier --check agents packages tests scripts eslint.config.mjs",
     "check": "npm run format:check && npm run lint && npm run check:docs && npm test"
   },
   "devDependencies": {
@@ -36,6 +36,7 @@
     "remark-parse": "^11.0.0",
     "remark-gfm": "^4.0.1",
     "commander": "^13.1.0",
-    "@mastra/core": "1.89.0"
+    "@mastra/core": "1.89.0",
+    "@mastra/memory": "1.44.0"
   }
 }
