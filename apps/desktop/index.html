@@ -4,51 +4,55 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
     />
     <title>MediaBudgie</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <aside>
-      <div class="brand">
-        <svg width="35" height="31" viewBox="0 0 40 32" fill="currentColor">
-          <path d="M0 29 12 19C18 6 23 14 26 6Q31-3 37 7L40 9 35 10Q33 24 19 25L1 31Z" />
-          <circle cx="32" cy="6" r="1.3" fill="white" />
-          <path d="M9 24Q22 24 26 14" fill="none" stroke="white" />
-          <path d="M21 23l3 6m1-7 3 6" stroke="currentColor" stroke-width="1.6" /></svg
-        >MediaBudgie
-      </div>
-      <label for="workspace">Workspace</label
-      ><select id="workspace">
-        <option value="">Choose a folder</option>
-        <option value="open">Open workspace…</option>
-        <option value="new">Create workspace…</option>
-      </select>
-      <div class="search">
-        <i data-lucide="search"></i
-        ><input id="search" placeholder="Search…" aria-label="Search titles" /><kbd>⌘ K</kbd>
-      </div>
-      <button id="assets"><i data-lucide="image"></i>Assets</button>
+      <div class="brand"><img src="logo.png" alt="" />MediaBudgie</div>
       <div class="row">
-        <i data-lucide="folder"></i>Content<button
-          id="add"
-          title="New document or folder"
-          aria-label="New document or folder"
-        >
-          <i data-lucide="plus"></i>
+        <strong id="workspace">Workspace</strong
+        ><button id="folder" title="New folder"><i data-lucide="folder-plus"></i></button
+        ><button id="add" title="New document"><i data-lucide="plus"></i></button>
+      </div>
+      <input
+        id="search"
+        type="search"
+        hidden
+        placeholder="Search titles"
+        aria-label="Search titles"
+      />
+      <nav id="tree"></nav>
+      <div id="library">
+        <button id="assets">
+          <i data-lucide="chevron-right"></i><i data-lucide="folder-open"></i>Assets
+        </button>
+        <button id="theme">
+          <i data-lucide="chevron-right"></i><i data-lucide="palette"></i>Theme
         </button>
       </div>
-      <nav id="tree"></nav>
       <section id="contacts"></section>
-      <button id="manage" class="blue"><i data-lucide="settings"></i>Manage agents</button>
+      <button id="manage"><i data-lucide="settings"></i>Settings</button>
     </aside>
     <header>
-      <span id="crumb">Workspace</span><span id="state"></span
-      ><select id="mode" aria-label="Document mode"></select
-      ><button id="panel" class="blue" aria-label="Toggle properties">
-        <i data-lucide="panel-right"></i>
-      </button>
+      <button popovertarget="files">File<i data-lucide="chevron-down"></i></button>
+      <div id="files" popover>
+        <button id="openFolder">Open folder…</button
+        ><button id="createWorkspace">Create workspace…</button
+        ><button id="find">Search titles</button>
+      </div>
+      <button id="sidebar" title="Toggle sidebar"><i data-lucide="panel-left"></i></button>
+      <span id="crumb">Workspace</span><span id="state"></span>
+      <select id="mode" aria-label="Document mode">
+        <option value="read">Read</option>
+        <option value="edit">Edit Markdown</option>
+      </select>
+      <button hidden id="returnChat" title="Return to chat">
+        <i data-lucide="messages-square"></i></button
+      ><button id="panel" title="Article properties"><i data-lucide="ellipsis"></i></button>
+      <button class="primary" id="publish"><i data-lucide="send"></i>Publish</button>
     </header>
     <main>
       <section id="start">
@@ -58,31 +62,55 @@
         ><button id="new">Create workspace</button>
       </section>
       <section id="paper" hidden>
-        <div id="site" hidden></div>
         <h1 id="title" dir="auto"></h1>
+        <div class="meta">
+          <label
+            ><span id="symbol"></span
+            ><select id="visibility" aria-label="Visibility">
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select></label
+          >
+          <i data-lucide="file-text"></i><span id="type"></span>
+        </div>
         <textarea
           id="body"
           dir="auto"
           placeholder="Start writing in Markdown…"
           aria-label="Markdown body"
         ></textarea>
-        <article hidden></article>
-        <div id="end" hidden></div>
+        <article dir="auto" hidden></article>
       </section>
     </main>
     <section id="inspector">
-      <div id="properties">
-        <h2>Properties</h2>
+      <div id="publishing" hidden>
         <div class="row">
-          <i data-lucide="file-text"></i> Type <span class="blue" id="type"></span>
+          <h2>Publish</h2>
+          <button class="close" title="Close preview"><i data-lucide="x"></i></button>
         </div>
-        <label class="row"
-          ><i data-lucide="lock"></i> Visibility
-          <select id="visibility">
-            <option value="private">Private</option>
-            <option value="public">Public</option>
-          </select></label
-        >
+        <label for="destination">Destination</label>
+        <select id="destination">
+          <option value="site">Website</option>
+        </select>
+        <div class="row">
+          Live preview<button id="mobile" title="Toggle phone width" aria-pressed="false">
+            <i data-lucide="smartphone"></i>
+          </button>
+        </div>
+        <section id="preview">
+          <div id="site"></div>
+          <small id="category"></small>
+          <h2 id="headline" dir="auto"></h2>
+          <article dir="auto" id="output"></article>
+        </section>
+        <div id="notice"></div>
+        <button id="expand" class="primary"><i data-lucide="maximize-2"></i>Expand preview</button>
+      </div>
+      <div id="properties" hidden>
+        <div class="row">
+          <h2>Properties</h2>
+          <button class="close" title="Close properties"><i data-lucide="x"></i></button>
+        </div>
         <label><i data-lucide="user"></i> Author <input id="author" /></label>
         <label
           ><i data-lucide="align-left"></i> Description
@@ -100,7 +128,7 @@
         ><button id="send" class="primary">Send</button><button id="stop" hidden>Stop</button>
       </div>
     </section>
-    <footer><span id="stats"></span><span id="location"></span></footer>
+    <footer><span id="stats"></span></footer>
     <dialog>
       <div class="row">
         <h2 id="heading"></h2>

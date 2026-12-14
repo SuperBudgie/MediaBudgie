@@ -137,7 +137,11 @@ export class DesktopHost {
     const r = request.parse(raw);
     switch (r.op) {
       case "index":
-        return { name: this.workspace.config.name, tree: await this.content.tree() };
+        return {
+          name: path.basename(this.workspace.root),
+          theme: this.workspace.config.website.theme,
+          tree: await this.content.tree(),
+        };
       case "read":
         return this.content.read(r.id);
       case "create":

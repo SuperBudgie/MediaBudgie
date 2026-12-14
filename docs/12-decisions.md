@@ -11,7 +11,7 @@ Latest explicit requirements take precedence over previous proposals.
 | D03 | Title derives from filename using reversible selective Unicode encoding; no separate title field |
 | D04 | Standard relative links are author-managed; move/rename does not rewrite links or guarantee reference consistency; no SEO redirects |
 | D05 | Clean Notion/Wiki-style editor using site content template, without header/footer/sidebar |
-| D06 | Single preview dropdown; complete website and channel previews are read-only |
+| D06 | Publish contains one destination selector with read-only website and channel previews. Visibility belongs to the document. |
 | D07 | Editable properties, autosave, Recent for actual publications; homepage sorted by publication time |
 | D08 | Flat type-specific media libraries; imported resource filenames and contents are immutable in MediaBudgie; removal is explicit, reference migration optional |
 | D09 | Text and each media library choose independent remote storage connectors; local disk working copies |

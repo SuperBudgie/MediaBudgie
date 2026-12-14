@@ -30,28 +30,50 @@ try {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.waitForSelector("article p");
   assert.equal(await page.locator("#contacts").isVisible(), false);
+  assert.equal(await page.textContent("#workspace"), "workspace");
+  await page.waitForSelector("nav [aria-label=private]");
+  await page.selectOption("#visibility", "public");
+  await page.waitForSelector("nav [aria-label=public]");
   await page.selectOption("#mode", "edit");
   await page.fill("#body", "## A walk\n\n你好");
+  await page.waitForSelector("#output h2:has-text('A walk')");
+  await page.click("#expand");
+  await page.waitForSelector("body.expanded");
+  await page.keyboard.press("Escape");
+  await page.click("#sidebar");
+  assert.equal(await page.locator("aside").isVisible(), false);
+  await page.click("#sidebar");
+  await page.click("[popovertarget=files]");
+  await page.waitForSelector("#openFolder");
+  await page.keyboard.press("Escape");
+  await page.click("#theme");
+  await page.waitForSelector("dialog b:has-text('default')");
+  await page.click("#dismiss");
+  await page.click("#panel");
   await page.fill("#author", "Field Notes");
   await page.waitForFunction(() =>
     document.querySelector("#state").textContent.includes("Saved locally"),
   );
   const saved = await content.read(original.id);
+  assert.equal(saved.properties.visibility, "public");
   assert.equal(saved.body, "## A walk\n\n你好");
   assert.equal(saved.properties.author, "Field Notes");
-  await page.selectOption("#mode", "site");
+  await page.click("#publish");
   await page.waitForSelector("#site");
-  await page.waitForSelector("article h2");
+  await page.waitForSelector("#output h2");
   await page.click("#manage");
   for (const name of ["WeChat", "Writer", "S3"]) {
     await page.getByText("＋ Install " + name, { exact: true }).click();
     await page.waitForSelector("dialog b:has-text('" + name + "')");
   }
   await page.click("#dismiss");
-  await page.selectOption("#mode", "superbudgie.wechat/preview");
-  await page.waitForSelector("article p:has-text('你好')");
+  await page.selectOption("#destination", "superbudgie.wechat/preview");
+  await page.waitForSelector("#output p:has-text('你好')");
   await page.click("#contacts button:has-text('Writer')");
   await page.click("button:has-text('Start chat')");
+  await page.waitForSelector("#prompt");
+  await page.click("#publish");
+  await page.click("#returnChat");
   await page.waitForSelector("#prompt");
   await page.click("#leave");
   await page.click("#add");

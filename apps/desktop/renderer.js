@@ -1,7 +1,9 @@
 "use strict";
 const narrow = matchMedia("(max-width:1050px)");
-if (narrow.matches) document.body.classList.add("collapsed");
-narrow.onchange = () => document.body.classList.toggle("collapsed", narrow.matches);
+document.body.classList.add("collapsed");
+narrow.onchange = () => {
+  if (!chat && narrow.matches) pane(null);
+};
 const $ = (id) => document.getElementById(id);
 const api = (op, args = {}) => window.desk.ask({ ...args, op });
 const el = (tag, text) => {
@@ -65,9 +67,13 @@ function count() {
     new Intl.Segmenter(undefined, { granularity: "word" }).segment(str),
   ).filter((x) => x.isWordLike).length;
   $("words").textContent = words;
-  $("stats").textContent = words + " words   ·   " + [...str].length + " characters";
+  $("stats").textContent =
+    words + " words   ·   " + Math.max(1, Math.ceil(words / 220)) + " min read";
 }
+let previewTimer;
 function changed() {
+  clearTimeout(previewTimer);
+  if (!$("publishing").hidden) previewTimer = setTimeout(run(preview), 250);
   dirty = true;
   $("state").textContent = "Unsaved";
   $("state").classList.add("dirty");
@@ -122,6 +128,19 @@ async function transition(fn) {
     locked = false;
   }
 }
+function visibilityIcon(value) {
+  const symbol = icon(value === "public" ? "globe" : "lock");
+  symbol.setAttribute("aria-label", value);
+  symbol.className = "visibility";
+  return symbol;
+}
+function visibility() {
+  const value = $("visibility").value;
+  $("symbol").replaceChildren(visibilityIcon(value));
+  const entry = index.tree.find((item) => item.id === doc.id);
+  if (entry) entry.visibility = value;
+  tree();
+}
 function tree() {
   const nav = $("tree"),
     filter = $("search").value.toLowerCase();
@@ -151,6 +170,7 @@ function tree() {
         ),
         el("span", item.title),
       );
+      b.append(visibilityIcon(item.visibility));
       if (item.id === doc?.id) b.className = "selected";
       parent.append(b);
     }
@@ -158,13 +178,9 @@ function tree() {
   icons();
 }
 function modes() {
-  const mode = $("mode"),
+  const mode = $("destination"),
     old = mode.value;
-  mode.replaceChildren(
-    new Option("Edit Markdown", "edit"),
-    new Option("Read", "read"),
-    new Option("Website preview", "site"),
-  );
+  mode.replaceChildren(new Option("Website", "site"));
   for (const a of agents)
     for (const c of a.contributes.channels || []) {
       if (c.contentTypes.includes(doc?.properties.type)) {
@@ -173,28 +189,47 @@ function modes() {
       }
     }
   if ([...mode.options].some((o) => o.value === old)) mode.value = old;
-  mode.disabled = !doc;
+  for (const key of ["mode", "panel", "publish"]) $(key).disabled = !doc;
+}
+function pane(name) {
+  $("returnChat").hidden = !chat || name === "chat";
+  for (const id of ["publishing", "properties", "chat"]) $(id).hidden = name !== id;
+  document.body.classList.toggle("collapsed", !name);
+  document.body.classList.remove("expanded");
+  $("expand").lastChild.textContent = "Expand preview";
 }
 async function render() {
-  const token = ++renderId;
-  const mode = $("mode").value,
-    site = mode === "site";
-  body.hidden = mode !== "edit";
+  body.hidden = $("mode").value !== "edit";
   article.hidden = !body.hidden;
-  $("site").hidden = $("end").hidden = !site;
-  $("site").textContent = index.name + "  /  " + $("crumb").textContent.split(" / ")[0];
-  $("end").textContent = "© " + index.name;
-  if (!body.hidden) {
-    body.focus();
-    return;
-  }
-  article.replaceChildren();
+  if (body.hidden) paint(article, marked.parse(body.value));
+  else body.focus();
+  await preview();
+}
+async function preview() {
+  const token = ++renderId;
+  if (!doc || $("publishing").hidden) return;
+  const mode = $("destination").value,
+    site = mode === "site";
+  $("site").hidden = $("category").hidden = !site;
+  $("site").textContent = index.name;
+  $("category").textContent =
+    index.tree.find((e) => e.path === doc.path.slice(0, doc.path.lastIndexOf("/")))?.title || "";
+  $("headline").textContent = doc.title;
+  $("notice").textContent =
+    $("visibility").value === "private"
+      ? "Private · Local preview only"
+      : "Local preview only · Publishing unavailable";
+  const output = $("output");
+  output.replaceChildren();
   let html;
-  if (mode.includes("/")) {
+  if (site) html = marked.parse(body.value);
+  else {
     const [id, key] = mode.split("/");
     html = (await api("preview", { id, key, body: body.value })).html;
-  } else html = marked.parse(body.value);
-  if (token !== renderId) return;
+  }
+  if (token === renderId) paint(output, html);
+}
+function paint(target, html) {
   const fragment = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: [
@@ -237,16 +272,17 @@ async function render() {
         })
         .catch(() => {});
   }
-  article.replaceChildren(fragment);
+  target.replaceChildren(fragment);
 }
 async function show(next) {
   doc = next;
   $("attach").checked = false;
   $("paper").hidden = !doc;
   $("start").hidden = !!doc;
-  $("properties").hidden = !doc || !!chat;
+  if (!chat && !doc) pane(null);
   $("error").hidden = true;
   main.scrollTop = 0;
+  $("preview").scrollTop = 0;
   if (doc) {
     $("title").textContent = doc.title;
     const folder = doc.path.slice(0, doc.path.lastIndexOf("/"));
@@ -256,6 +292,7 @@ async function show(next) {
     for (const key of ["author", "description", "visibility"])
       $(key).value = doc.properties[key] ?? "";
     body.value = doc.body;
+    visibility();
     $("state").textContent = "✓  Saved locally";
     $("state").classList.remove("dirty");
     count();
@@ -267,7 +304,7 @@ async function show(next) {
       button("＋ New document", create),
     );
   }
-  tree();
+  if (!doc) tree();
   modes();
   if (doc) await render();
 }
@@ -279,11 +316,20 @@ async function refreshAgents() {
     error(e);
   }
   const contacts = $("contacts");
-  contacts.replaceChildren(el("small", "Agents"));
+  const row = el("div");
+  row.className = "row";
+  const add = button("", manage);
+  add.title = "Manage agents";
+  add.append(icon("plus"));
+  row.append(el("small", "Agents"), add);
+  contacts.replaceChildren(row);
   for (const a of agents.filter((a) => a.chat)) {
-    contacts.append(button(a.avatar + "  " + a.name, () => startChat(a)));
+    const b = button("", () => startChat(a));
+    b.append(el("span", a.avatar), a.name);
+    contacts.append(b);
   }
   contacts.hidden = contacts.children.length === 1;
+  icons();
   modes();
 }
 async function connect(next) {
@@ -295,13 +341,19 @@ async function connect(next) {
   chat = null;
   $("chat").hidden = true;
   $("history").replaceChildren();
+  $("search").hidden = true;
   $("search").value = "";
-  $("workspace").options[0].textContent = index.name;
-  $("location").textContent = "Local workspace   ·   " + index.name;
-  for (const id of ["search", "assets", "add", "manage"]) $(id).disabled = false;
+  $("workspace").textContent = $("workspace").title = index.name;
+  agents = [];
+  pane(null);
+  for (const id of workspaceControls) $(id).disabled = false;
   const first = index.tree.find((e) => e.kind === "document");
   await show(first ? await api("read", { id: first.id }) : null);
   await refreshAgents();
+  if (doc && !narrow.matches) {
+    pane("publishing");
+    await preview();
+  }
 }
 function choose(create) {
   return transition(async () => {
@@ -312,7 +364,7 @@ function choose(create) {
     }
   });
 }
-function create() {
+function create(folderOnly = false) {
   popup("New document or folder");
   const title = el("input"),
     type = el("select"),
@@ -320,6 +372,7 @@ function create() {
   title.placeholder = "Title";
   for (const v of ["article", "note", "post", "video", "page", "folder"])
     type.add(new Option(v, v));
+  if (folderOnly) type.value = "folder";
   folder.add(new Option("Content", ""));
   for (const e of index.tree.filter((e) => e.kind === "folder"))
     folder.add(new Option(e.path, e.path.slice(8)));
@@ -388,6 +441,7 @@ async function assets() {
 async function manage() {
   popup("Manage agents");
   await refreshAgents();
+  await preview();
   for (const a of agents) {
     form.append(el("b", a.avatar + " " + a.name), el("p", a.description));
     const row = el("div");
@@ -404,7 +458,6 @@ async function manage() {
           await leave();
           await api("manage", { action, id: a.id });
           await manage();
-          if (doc) await render();
         }),
       );
     form.append(row);
@@ -423,9 +476,7 @@ async function leave() {
   if (chat) await api("stop");
   chat = null;
   answer = null;
-  $("chat").hidden = true;
-  $("properties").hidden = !doc;
-  if (narrow.matches) document.body.classList.add("collapsed");
+  pane(null);
   $("history").replaceChildren();
   $("prompt").value = "";
   $("attach").checked = false;
@@ -445,9 +496,7 @@ async function startChat(a) {
       await leave();
       chat = { id: a.id, revision: review.revision };
       dialog.close();
-      document.body.classList.remove("collapsed");
-      $("properties").hidden = true;
-      $("chat").hidden = false;
+      pane("chat");
       $("contact").textContent = a.avatar + " " + a.name;
       $("prompt").focus();
     }),
@@ -511,23 +560,58 @@ async function send() {
 $("stop").onclick = run(leave);
 $("leave").onclick = run(leave);
 $("send").onclick = run(send);
-$("panel").onclick = run(async () => {
-  if (chat) {
-    await leave();
-    if (narrow.matches) document.body.classList.add("collapsed");
-  } else document.body.classList.toggle("collapsed");
+$("returnChat").onclick = () => pane("chat");
+$("panel").onclick = () => pane("properties");
+$("publish").onclick = run(async () => {
+  pane("publishing");
+  await preview();
 });
-$("workspace").onchange = run(async () => {
-  const action = $("workspace").value;
-  if (!action) return;
-  $("workspace").value = "";
-  await choose(action === "new");
+for (const b of document.querySelectorAll(".close")) b.onclick = () => pane(chat ? "chat" : null);
+$("destination").onchange = run(preview);
+$("mobile").onclick = () =>
+  $("mobile").setAttribute("aria-pressed", String($("preview").classList.toggle("phone")));
+$("expand").onclick = () => {
+  const expanded = document.body.classList.toggle("expanded");
+  $("expand").lastChild.textContent = expanded ? "Restore preview" : "Expand preview";
+};
+$("sidebar").onclick = () => document.body.classList.toggle("noSidebar");
+$("openFolder").onclick = run(() => {
+  $("files").hidePopover();
+  return choose(false);
 });
+$("createWorkspace").onclick = run(() => {
+  $("files").hidePopover();
+  return choose(true);
+});
+$("find").onclick = () => {
+  $("files").hidePopover();
+  document.body.classList.remove("noSidebar");
+  $("search").hidden = false;
+  $("search").focus();
+};
+$("search").onkeydown = (e) => {
+  if (e.key === "Escape") {
+    $("search").value = "";
+    $("search").hidden = true;
+    tree();
+  }
+};
+$("theme").onclick = () => {
+  popup("Theme");
+  form.append(
+    el("b", index.theme),
+    el(
+      "p",
+      "The local preview uses built-in styles. Workspace theme files are in the theme folder.",
+    ),
+  );
+};
+$("folder").onclick = () => create(true);
 $("open").onclick = run(() => choose(false));
 $("new").onclick = run(() => choose(true));
 $("manage").onclick = run(manage);
 $("assets").onclick = run(assets);
-$("add").onclick = create;
+$("add").onclick = () => create();
 $("mode").onchange = run(async () => {
   try {
     await transition(render);
@@ -535,7 +619,7 @@ $("mode").onchange = run(async () => {
     $("mode").value = "edit";
     body.hidden = false;
     article.hidden = true;
-    $("site").hidden = $("end").hidden = true;
+
     throw e;
   }
 });
@@ -569,10 +653,15 @@ body.oninput = () => {
   changed();
   count();
 };
-for (const key of ["visibility", "author", "description"]) $(key).oninput = changed;
+for (const key of ["author", "description"]) $(key).oninput = changed;
+$("visibility").oninput = () => {
+  visibility();
+  changed();
+};
 window.onkeydown = (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("expanded")) $("expand").click();
   if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-    $("search").focus();
+    $("find").click();
     e.preventDefault();
   }
   if ((e.metaKey || e.ctrlKey) && e.key === "s") {
@@ -595,7 +684,8 @@ window.desk.closing(
     }
   }),
 );
-for (const id of ["search", "assets", "add", "manage"]) $(id).disabled = true;
+const workspaceControls = ["search", "assets", "add", "manage", "find", "folder", "theme"];
+for (const id of workspaceControls) $(id).disabled = true;
 $("properties").hidden = $("contacts").hidden = true;
 modes();
 $("mode").value = "read";
