@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>MediaBudgie</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand"><img src="logo.png" alt="" />MediaBudgie</div>
+      <div class="row">
+        <strong id="workspace">Workspace</strong
+        ><button id="folder" title="New folder"><i data-lucide="folder-plus"></i></button
+        ><button id="add" title="New document"><i data-lucide="plus"></i></button>
+      </div>
+      <input
+        id="search"
+        type="search"
+        hidden
+        placeholder="Search titles"
+        aria-label="Search titles"
+      />
+      <nav id="tree"></nav>
+      <div id="library">
+        <button id="assets">
+          <i data-lucide="chevron-right"></i><i data-lucide="folder-open"></i>Assets
+        </button>
+        <button id="theme">
+          <i data-lucide="chevron-right"></i><i data-lucide="palette"></i>Theme
+        </button>
+      </div>
+      <section id="contacts"></section>
+      <button id="manage"><i data-lucide="settings"></i>Settings</button>
+    </aside>
+    <header>
+      <button popovertarget="files">File<i data-lucide="chevron-down"></i></button>
+      <div id="files" popover>
+        <button id="openFolder">Open folder…</button
+        ><button id="createWorkspace">Create workspace…</button
+        ><button id="find">Search titles</button>
+      </div>
+      <button id="sidebar" title="Toggle sidebar"><i data-lucide="panel-left"></i></button>
+      <span id="crumb">Workspace</span><span id="state"></span>
+      <select id="mode" aria-label="Document mode">
+        <option value="read">Read</option>
+        <option value="edit">Edit Markdown</option>
+      </select>
+      <button hidden id="returnChat" title="Return to chat">
+        <i data-lucide="messages-square"></i></button
+      ><button id="panel" title="Article properties"><i data-lucide="ellipsis"></i></button>
+      <button class="primary" id="publish"><i data-lucide="send"></i>Publish</button>
+    </header>
+    <main>
+      <section id="start">
+        <h1>MediaBudgie</h1>
+        <p>Open a workspace or choose an empty folder to start writing.</p>
+        <button id="open" class="primary">Open workspace</button
+        ><button id="new">Create workspace</button>
+      </section>
+      <section id="paper" hidden>
+        <h1 id="title" dir="auto"></h1>
+        <div class="meta">
+          <label
+            ><span id="symbol"></span
+            ><select id="visibility" aria-label="Visibility">
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select></label
+          >
+          <i data-lucide="file-text"></i><span id="type"></span>
+        </div>
+        <textarea
+          id="body"
+          dir="auto"
+          placeholder="Start writing in Markdown…"
+          aria-label="Markdown body"
+        ></textarea>
+        <article dir="auto" hidden></article>
+      </section>
+    </main>
+    <section id="inspector">
+      <div id="publishing" hidden>
+        <div class="row">
+          <h2>Publish</h2>
+          <button class="close" title="Close preview"><i data-lucide="x"></i></button>
+        </div>
+        <label for="destination">Destination</label>
+        <select id="destination">
+          <option value="site">Website</option>
+        </select>
+        <div class="row">
+          Live preview<button id="mobile" title="Toggle phone width" aria-pressed="false">
+            <i data-lucide="smartphone"></i>
+          </button>
+        </div>
+        <section id="preview">
+          <div id="site"></div>
+          <small id="category"></small>
+          <h2 id="headline" dir="auto"></h2>
+          <article dir="auto" id="output"></article>
+        </section>
+        <div id="notice"></div>
+        <button id="expand" class="primary"><i data-lucide="maximize-2"></i>Expand preview</button>
+      </div>
+      <div id="properties" hidden>
+        <div class="row">
+          <h2>Properties</h2>
+          <button class="close" title="Close properties"><i data-lucide="x"></i></button>
+        </div>
+        <label><i data-lucide="user"></i> Author <input id="author" /></label>
+        <label
+          ><i data-lucide="align-left"></i> Description
+          <textarea id="description" rows="5"></textarea>
+        </label>
+        <div class="row count"><i data-lucide="hash"></i>Word count<span id="words"></span></div>
+      </div>
+      <div id="chat" hidden>
+        <div class="row">
+          <b id="contact"></b><button id="leave" title="End chat">End chat</button>
+        </div>
+        <div id="history"></div>
+        <label><input type="checkbox" id="attach" /> Include current Markdown</label>
+        <textarea id="prompt" placeholder="Ask a question…" rows="3"></textarea
+        ><button id="send" class="primary">Send</button><button id="stop" hidden>Stop</button>
+      </div>
+    </section>
+    <footer><span id="stats"></span></footer>
+    <dialog>
+      <div class="row">
+        <h2 id="heading"></h2>
+        <button id="dismiss" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <section id="dialogBody"></section>
+    </dialog>
+    <div id="error" hidden role="alert">
+      <span></span><button id="reload">Reload from disk</button><button id="clear">Dismiss</button>
+    </div>
+    <script src="node_modules/lucide/dist/umd/lucide.min.js"></script>
+    <script src="node_modules/marked/lib/marked.umd.js"></script>
+    <script src="node_modules/dompurify/dist/purify.min.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>

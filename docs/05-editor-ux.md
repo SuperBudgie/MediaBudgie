@@ -1,25 +1,12 @@
 # 05 — Content management and editor UX
 
+See [desktop authoring](24-desktop.md) for the implemented subset and preview limitations.
+
 ## Workspace layout
 
-```text
-+----------------------------------------------------------------+
-| Workspace v    Local / sync status           Preview v  Sync  |
-+----------------+----------------------------+------------------+
-| Search         | Breadcrumb / Saved        | Properties / AI  |
-| Recent         |                            |                  |
-| Content      + | Comparable company guide   | Type: Article    |
-| v Knowledge    |                            | Public / Private |
-|   v Market     | Directly editable body     | Author / date    |
-|     Guide      |                            | Cover / template |
-|     Draft      | Heading                    | Channel options  |
-| v Tutorials    | Image, table, video        | Native statuses  |
-|     Video      |                            | Permissions      |
-| Assets         | Type / to insert           |                  |
-| Themes         |                            |                  |
-| Channels       |                            |                  |
-+----------------+----------------------------+------------------+
-```
+![Desktop workspace and live preview](desktop-preview.png)
+
+Open a workspace through **File → Open folder**. Use the folder name as the sidebar heading. Show its content tree first, followed by Assets, Theme and optional Agent contacts. Keep Settings at the bottom. Display the visibility control under the document title alongside its type.
 
 The sidebar mirrors the actual file tree, hides .md extensions and decodes filenames. Type icons distinguish article, note, post, video and page; globe/lock indicators convey public/private state with accessible labels. Documents with no read access do not appear. Folders expand/collapse; drag target highlights, multi-select supports batch operations. New content is created by choosing a type and typing a title; it defaults to private.
 
@@ -27,9 +14,9 @@ The sidebar mirrors the actual file tree, hides .md extensions and decodes filen
 
 Use a clean Notion/Wiki-style editor. Content inherits the website Content Template, but header, footer, sidebar and navigation are not rendered in editing mode. Direct title editing renames the file. Body supports Markdown shortcuts, slash commands, contextual formatting toolbar, block dragging and asset selection. Paste/drag media imports into the appropriate library before inserting a reference. Avoid a large permanent toolbar. Read-only principals cannot edit content.
 
-## Preview dropdown
+## Publish and preview
 
-One dropdown contains Edit document, Website preview and dynamically discovered compatible channel previews. Full website preview adds layout chrome and can offer responsive viewport sizes. Channel previews show connector-rendered output. All previews are read-only; selecting a template or channel configuration is separate from editing content. Save or retain pending edits before switching. Restore cursor/scroll on return where possible.
+The primary Publish action opens a live preview alongside the document. One destination selector contains Website and compatible channel previews. Only offer publication when the destination supports it and the document is eligible. Changing the destination leaves visibility unchanged. Full website preview adds layout chrome and can offer responsive viewport sizes. Channel previews show connector-rendered output. All previews are read-only; selecting a template or channel configuration is separate from editing content. Save or retain pending edits before switching. Restore cursor/scroll on return where possible.
 
 ## Properties and AI
 

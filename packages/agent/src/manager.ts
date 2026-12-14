@@ -105,6 +105,7 @@ export async function listAgents(workspace: Workspace) {
     return {
       ...identity,
       enabled,
+      supportsChat: Boolean(chat),
       chat: Boolean(enabled && ai && chat),
       contributes: enabled ? contributes : {},
     };
