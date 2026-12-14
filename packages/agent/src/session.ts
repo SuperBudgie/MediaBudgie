@@ -26,12 +26,25 @@ type ExecutableTool = Omit<ToolAction<unknown, unknown>, "execute"> & {
 
 /** Trusted launch options. CLI launches resolve the reviewed definition before constructing these. */
 export type AgentSessionOptions = Omit<AgentRunOptions, "prompt" | "model"> & {
+  /** Reviewed package hash for installed chat sessions. */
+  packageRevision?: string;
   model: ConstructorParameters<typeof Agent>[0]["model"];
 };
 
 /** A single approved native conversation; no raw controller, thread or provider escapes. */
 export interface AgentSession {
+  /**
+   * Sends one turn and streams events to the registered listener.
+   * @param prompt - Nonempty user message.
+   * @returns A promise that settles when the native turn finishes.
+   * @throws For empty input, a busy or closed session, or a rejected native send.
+   */
   send(prompt: string): Promise<void>;
+  /**
+   * Stops accepting work and waits for admitted operations before releasing resources.
+   * @returns The same cleanup promise on repeated calls.
+   * @throws If session teardown fails.
+   */
   close(): Promise<void>;
 }
 

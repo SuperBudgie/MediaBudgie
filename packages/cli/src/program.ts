@@ -228,7 +228,39 @@ interface AgentOptions extends McpOptions {
 }
 
 function registerAgentCommand(program: Command): void {
-  const agent = program.command("agent").description("Run a scoped AI content task");
+  const agent = program
+    .command("agent")
+    .description("Manage Agents, invoke contributions and run scoped tasks");
+  agent
+    .command("list")
+    .description("List installed Agents and their enabled contributions")
+    .action(async () => {
+      const { listAgents } = await import("../../agent/src/manager.js");
+      printJson(await listAgents(await openWorkspace(program)));
+    });
+  for (const [action, description] of [
+    ["install", "Install an Agent from a local directory"],
+    ["enable", "Enable an installed Agent and its contributions"],
+    ["disable", "Disable an Agent and its contributions"],
+    ["uninstall", "Remove an Agent from this workspace"],
+    ["ai-on", "Allow AI chat and runs for this Agent"],
+    ["ai-off", "Block AI chat and runs while keeping manual actions available"],
+  ] as const) {
+    agent
+      .command(action + (action === "install" ? " <directory>" : " <id>"))
+      .description(description)
+      .action(async (target: string) => {
+        const { manageAgent } = await import("../../agent/src/manager.js");
+        printJson(await manageAgent(await openWorkspace(program), action, target));
+      });
+  }
+  agent
+    .command("invoke <id> <key> [input]")
+    .description("Run a manual contribution with explicit text input")
+    .action(async (id: string, key: string, input?: string) => {
+      const { invokeContribution } = await import("../../agent/src/contributions.js");
+      printJson(await invokeContribution(await openWorkspace(program), id, key, input ?? ""));
+    });
   agent
     .command("show <id>")
     .description("Inspect a saved Agent definition without granting access or running a model")
@@ -267,7 +299,11 @@ function registerAgentCommand(program: Command): void {
         createFolder: options.createFolder,
       });
       const { chat } = await import("./chat.js");
-      await chat(workspace, { ...approved, model: approved.model as `${string}/${string}` });
+      await chat(options.definition!, workspace, {
+        ...approved,
+        packageRevision: revision,
+        model: approved.model as `${string}/${string}`,
+      });
     });
 
   agent

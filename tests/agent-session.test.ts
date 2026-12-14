@@ -199,3 +199,207 @@ await test("chat rejects stale definition revisions and excess grants before run
   await assert.rejects(cli("stale"), /definition changed/);
   await assert.rejects(cli(revision, ["--read", doc.id]), /exceed Agent definition scope/);
 });
+
+await test("installed Writer supplies its private skill to a scoped Mastra session", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const { manageAgent } = await import("../packages/agent/src/manager.js");
+  const { openChatSession } = await import("../packages/agent/src/contributions.js");
+  const { loadAgentDefinition, resolveAgentDefinition } =
+    await import("../packages/agent/src/definitions.js");
+  const id = "superbudgie.writer";
+  await manageAgent(f.workspace, "install", "agents/writer");
+  const { definition, revision } = await loadAgentDefinition(f.workspace, id);
+  const approved = resolveAgentDefinition(definition, "", { read: [], write: [] });
+  const requests: string[] = [];
+  const session = await openChatSession(id, [
+    f.workspace,
+    { ...approved, packageRevision: revision, model: model([{ text: "OK" }], requests) },
+    () => {},
+  ]);
+  try {
+    await session.send("Review this sentence.");
+    assert.match(requests[0]!, /contradictory dates/);
+    assert.doesNotMatch(requests[0]!, /WeChat/);
+  } finally {
+    await Promise.all([session.close(), session.close()]);
+  }
+});
+
+await test(
+  "piped chat exits with failure when Mastra reports an error without rejecting",
+  { timeout: 30000 },
+  async (t) => {
+    const f = await fixture();
+    t.after(f.cleanup);
+    const { spawnSync } = await import("node:child_process");
+    const script = `
+    import {chat} from "./dist/packages/cli/src/chat.js";
+    import {Workspace} from "./dist/packages/core/src/index.js";
+    const fail=async()=>{throw Error("private provider diagnostic");};
+    const model={specificationVersion:"v2",provider:"test",modelId:"test",supportedUrls:{},doStream:fail,doGenerate:fail};
+    await chat("writer",await Workspace.open(process.argv[1]),{model,grants:{read:[],write:[]}});
+  `;
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", script, f.root], {
+      input: "hello\nsecond turn\n",
+      encoding: "utf8",
+      timeout: 25000,
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stderr.match(/\[Agent error\]/g)?.length, 1);
+    assert.doesNotMatch(result.stderr, /private provider diagnostic/);
+  },
+);
+
+await test("two installed conversations isolate memory and recheck availability before each turn", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const { manageAgent } = await import("../packages/agent/src/manager.js");
+  const { openChatSession } = await import("../packages/agent/src/contributions.js");
+  const { loadAgentDefinition, resolveAgentDefinition } =
+    await import("../packages/agent/src/definitions.js");
+  async function start(name: string) {
+    const id = "superbudgie." + name;
+    await manageAgent(f.workspace, "install", "agents/" + name);
+    const { definition, revision } = await loadAgentDefinition(f.workspace, id);
+    const approved = resolveAgentDefinition(definition, "", { read: [], write: [] });
+    const requests: string[] = [];
+    const session = await openChatSession(id, [
+      f.workspace,
+      {
+        ...approved,
+        packageRevision: revision,
+        model: model([{ text: "ok" }, { text: "again" }], requests),
+      },
+      () => {},
+    ]);
+    t.after(() => session.close());
+    return { session, requests, id };
+  }
+  const writer = await start("writer");
+  const wechat = await start("wechat");
+  await writer.session.send("private-writer-marker");
+  await wechat.session.send("private-wechat-marker");
+  assert.doesNotMatch(wechat.requests.join(" "), /private-writer-marker|contradictory dates/);
+  await manageAgent(f.workspace, "disable", writer.id);
+  await assert.rejects(writer.session.send("blocked"), /unavailable/);
+  assert.equal(writer.requests.length, 1);
+  await manageAgent(f.workspace, "enable", writer.id);
+  await assert.rejects(writer.session.send("still closed"), /closed/);
+  await wechat.session.send("recall");
+  assert.match(wechat.requests.at(-1)!, /private-wechat-marker/);
+  await manageAgent(f.workspace, "ai-off", wechat.id);
+  await assert.rejects(wechat.session.send("blocked"), /unavailable/);
+});
+
+await test(
+  "closing an active turn waits for an admitted edit and rejects more work",
+  { timeout: 20000 },
+  async (t) => {
+    const f = await fixture();
+    t.after(f.cleanup);
+    const { AgentContentAccess } = await import("../packages/core/src/index.js");
+    const original = AgentContentAccess.prototype.create;
+    let entered!: () => void;
+    let release!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const prototype = AgentContentAccess.prototype;
+    t.mock.method(
+      prototype,
+      "create",
+      async function (this: typeof prototype, input: Parameters<typeof original>[0]) {
+        entered();
+        await gate;
+        return original.call(this, input);
+      },
+    );
+    const session = await createAgentSession(
+      f.workspace,
+      {
+        model: model(
+          [
+            { toolName: "create_content", input: { title: "Admitted", type: "article" } },
+            { text: "ok" },
+          ],
+          [],
+        ),
+        grants: { read: [], write: [], createFolder: "" },
+      },
+      () => {},
+    );
+    const turn = Promise.allSettled([session.send("create")]);
+    try {
+      await Promise.race([
+        started,
+        turn.then(() => {
+          throw Error("turn ended before write");
+        }),
+      ]);
+      let closed = false;
+      const closing = session.close().then(() => {
+        closed = true;
+      });
+      await assert.rejects(session.send("late"), /closed/);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(closed, false);
+      release();
+      await closing;
+      await turn;
+      assert.ok(
+        (await f.content.tree()).some(
+          (entry) => entry.kind === "document" && entry.title === "Admitted",
+        ),
+      );
+    } finally {
+      release();
+      await session.close();
+    }
+  },
+);
+
+for (const stage of ["init", "destroy"] as const) {
+  await test(
+    "temporary snapshots are removed after controller " + stage + " failure",
+    async (t) => {
+      const f = await fixture();
+      t.after(f.cleanup);
+      const { AgentController } = await import("@mastra/core/agent-controller");
+      const temp = path.join(f.root, "temp");
+      await fs.mkdir(temp);
+      t.mock.method(os, "tmpdir", () => temp);
+      const proto = AgentController.prototype;
+      const destroy = proto.destroy;
+      if (stage === "init") {
+        t.mock.method(proto, "init", async () => {
+          throw Error("forced startup failure");
+        });
+      } else {
+        t.mock.method(proto, "destroy", async function (this: typeof proto) {
+          await destroy.call(this);
+          throw Error("forced teardown failure");
+        });
+      }
+      const launch = createAgentSession(
+        f.workspace,
+        { model: model([], []), grants: { read: [], write: [] } },
+        () => {},
+      );
+      if (stage === "init") {
+        await assert.rejects(launch, /forced startup failure/);
+      } else {
+        const session = await launch;
+        assert.ok((await fs.readdir(temp)).some((name) => name.startsWith("mediabudgie-agent-")));
+        await assert.rejects(session.close(), /forced teardown failure/);
+      }
+      assert.deepEqual(
+        (await fs.readdir(temp)).filter((name) => name.startsWith("mediabudgie-agent-")),
+        [],
+      );
+    },
+  );
+}

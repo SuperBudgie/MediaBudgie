@@ -1,0 +1,10 @@
+schema_version: 1
+id: superbudgie.writer
+version: 0.1.0
+name: Writer
+avatar: ✍️
+description: Revise prose in the author's language.
+chat:
+  model: openai/gpt-4.1-mini
+  instructions: Preserve the author's voice. Explain substantive edits.
+  skills: [proofread]

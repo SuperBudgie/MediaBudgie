@@ -29,11 +29,11 @@ Use a clean Notion/Wiki-style editor. Content inherits the website Content Templ
 
 ## Preview dropdown
 
-One dropdown contains Edit document, Website preview and dynamically discovered compatible channel previews. Full website preview adds layout chrome and can offer responsive viewport sizes. Channel previews show plugin-rendered output. All previews are read-only; selecting a template or channel configuration is separate from editing content. Save or retain pending edits before switching. Restore cursor/scroll on return where possible.
+One dropdown contains Edit document, Website preview and dynamically discovered compatible channel previews. Full website preview adds layout chrome and can offer responsive viewport sizes. Channel previews show connector-rendered output. All previews are read-only; selecting a template or channel configuration is separate from editing content. Save or retain pending edits before switching. Restore cursor/scroll on return where possible.
 
 ## Properties and AI
 
-A collapsible right pane switches between Properties and AI Agent. Properties are type-aware: visibility, author, publication date, description, cover, template, per-channel overrides; video adds video and subtitles. Title remains editable in content. Channel plugins supply additional property schema, native status labels and available actions. ACL controls restrict actions independently. Agents can edit only authorized files, create media, design reusable templates and expose diffs.
+A collapsible right pane shows Properties. Enabled conversational Agents appear as contacts with avatars. Opening one starts a chat session in a message pane. Hide the contacts section when empty. Agent-contributed views occupy host-defined locations. Manual connector actions remain available with AI off. Properties are type-aware: visibility, author, publication date, description, cover, template, per-channel overrides; video adds video and subtitles. Title remains editable in content. Channel connectors supply additional property schema, native status labels and available actions. ACL controls restrict actions independently. Agents can edit only authorized files, create media, design reusable templates and expose diffs.
 
 ## Autosave and external changes
 
@@ -41,7 +41,7 @@ Proposed debounce: approximately 500 ms after input; flush on close or navigatio
 
 ## Recent
 
-A virtual view lists actual public publication events from channel plugins, sorted newest first. Show document type, path, time, channels and native status; optionally group events for the same document. Drafts, pending reviews and rejections are not successful public events. If status cannot be fetched, mark it unknown. Never expose unreadable content or infer publication times. The site's homepage uses the logical publication date instead.
+A virtual view lists actual public publication events from channel connectors, sorted newest first. Show document type, path, time, channels and native status; optionally group events for the same document. Drafts, pending reviews and rejections are not successful public events. If status cannot be fetched, mark it unknown. Never expose unreadable content or infer publication times. The site's homepage uses the logical publication date instead.
 
 ## UX acceptance
 
