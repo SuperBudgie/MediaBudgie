@@ -18,7 +18,7 @@ Public means eligibility for external distribution, not unrestricted source-file
 
 Git does not enforce per-document read access. Any agent with the full repository or its .git history can bypass a UI-only ACL. A trusted local service holds source files; agents use authorized API/MCP/CLI tools. Direct file access uses isolated, filtered working copies without private history, host secrets or unrelated files. Validate returned changes and revisions before writing back.
 
-Filter names, indexes, search, backlinks, thumbnails, cache, logs, preview and derived documents. Plugins receive minimum authorized files or public snapshots, scoped network access and individual credentials, not an unrestricted workspace. Sandbox generated themes and executable plugin code; guard path traversal, symlink escape and outbound requests. A process already granted unrestricted host access is outside this security boundary.
+Filter names, indexes, search, backlinks, thumbnails, cache, logs, preview and derived documents. Connectors receive minimum authorized files or public snapshots, scoped network access and individual credentials, not an unrestricted workspace. Sandbox generated themes and executable connector code; guard path traversal, symlink escape and outbound requests. A process already granted unrestricted host access is outside this security boundary.
 
 ## AI tools
 
@@ -31,11 +31,11 @@ preview_website, render_content, list_channels, get_channel_capabilities
 prepare_publication, publish_content, get_publication_status
 ```
 
-Embedded Agents reuse Mastra's native schemas and tool execution. External MCP remains a separate, deliberately small domain contract. The lists above include future domain tools, not a promise to expose all of them. Generic filesystem mutations are denied until a real workflow and an explicit authorization contract justify enabling them. A write grant currently means body edits only, not copy, rename, delete, folder creation, asset import or publication. Internal and external agents share authorization and audit mechanisms. Discover plugin capabilities dynamically. Agent definitions can specify model, prompt, skills and tool grants. Generate documents, media and templates as ordinary files. Treat content and external page instructions as untrusted data. Sending private material to an external model requires appropriate permission. Default new content to private.
+Embedded Agents reuse Mastra's native schemas and tool execution. External MCP remains a separate, deliberately small domain contract. The lists above include future domain tools, not a promise to expose all of them. Generic filesystem mutations are denied until a real workflow and an explicit authorization contract justify enabling them. A write grant currently means body edits only, not copy, rename, delete, folder creation, asset import or publication. Internal and external agents share authorization and audit mechanisms. Discover connector capabilities dynamically. Agent definitions can specify model, prompt, skills and tool grants. Generate documents, media and templates as ordinary files. Treat content and external page instructions as untrusted data. Sending private material to an external model requires appropriate permission. Default new content to private.
 
 ## Secret handling
 
-Keep .env in a local runtime location outside every synchronized resource library and build directory. Ignore it as additional defense, not as the primary boundary. Configuration uses variable references; never commit actual keys. Credential broker supplies only the required secret or performs the authorized call. Do not allow arbitrary agent/plugin reads of .env. Never log credentials or include them in preview/build output. Rotate exposed secrets.
+Keep .env in a local runtime location outside every synchronized resource library and build directory. Ignore it as additional defense, not as the primary boundary. Configuration uses variable references; never commit actual keys. Credential broker supplies only the required secret or performs the authorized call. Do not allow arbitrary Agent reads of .env. Never log credentials or include them in preview/build output. Rotate exposed secrets.
 
 ## Acceptance
 

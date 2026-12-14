@@ -1,6 +1,6 @@
-# 09 — Channel plugins and publishing
+# 09 — Channel connectors and publishing
 
-A channel plugin owns its format, supported types, templates, rendering, preview, validation, publication and native status. Rendering and preview work without publication credentials whenever possible. Core never hardcodes platform business states.
+A channel connector owns its format, supported types, templates, rendering, preview, validation, publication and native status. Rendering and preview work without publication credentials whenever possible. Core never hardcodes platform business states.
 
 | Scope | Examples | Input |
 |---|---|---|
@@ -9,7 +9,9 @@ A channel plugin owns its format, supported types, templates, rendering, preview
 
 Pages only match website channels. Other types match declared support and account-specific capabilities. Per-document configuration can override template or disable a channel.
 
-## Proposed manifest
+## Proposed connector descriptor
+
+This describes a future channel contract inside an [Agent package](23-agent-packages.md). Only the smaller preview example is implemented today.
 
 ```yaml
 id: wechat
@@ -36,8 +38,8 @@ Declare template and settings schemas, supported tokens/elements, fallback templ
 ## Proposed SDK
 
 ```ts
-interface ChannelPlugin {
-  manifest: PluginManifest;
+interface ChannelConnector {
+  manifest: ChannelDescriptor;
   templates: TemplateProvider;
   render(input: RenderInput, ctx: RenderContext): Promise<RenderResult>;
   preview(result: RenderResult, ctx: PreviewContext): Promise<PreviewResult>;
@@ -57,11 +59,11 @@ interface ChannelStatus {
   remoteUrl?: string;
   publishedAt?: string;
   syncedAt?: string;
-  actions?: PluginAction[];
+  actions?: ConnectorAction[];
 }
 ```
 
-Severity controls presentation only; it is not a global publication-state enum. Draft, reviewing, rejected, transcoding, deployed and published may all be native plugin states. Plugin owns remote IDs, version association, retry information and status refresh. State is isolated by workspace/account. Actual public PublicationEvents include document identity, channel, timestamp and permitted URL for Recent.
+Severity controls presentation only; it is not a global publication-state enum. Draft, reviewing, rejected, transcoding, deployed and published may all be native connector states. Connector owns remote IDs, version association, retry information and status refresh. State is isolated by workspace/account. Actual public PublicationEvents include document identity, channel, timestamp and permitted URL for Recent.
 
 ## Publication lifecycle
 
@@ -73,16 +75,16 @@ flowchart TD
   D --> E[Authorization and snapshot]
   E --> F[Template and resource resolution]
   F --> G[Render, preview and validate]
-  G --> H[Publish or update via plugin]
+  G --> H[Publish or update via connector]
   H --> I[Native status]
   I --> J[Recent public events]
 ```
 
-Public automatically enters the eligible synchronization scope unless excluded. Proposed first-public confirmation lists destinations; subsequent updates are coalesced at stable revision boundaries, not each keystroke. The plugin/account determines whether synchronization creates a draft, starts review or publishes directly.
+Public automatically enters the eligible synchronization scope unless excluded. Proposed first-public confirmation lists destinations; subsequent updates are coalesced at stable revision boundaries, not each keystroke. The connector/account determines whether synchronization creates a draft, starts review or publishes directly.
 
-Recheck visibility, authorization and revision before external effects. Cancel pending work when access is revoked. On private/delete, invoke remote withdrawal when supported and warn when removal cannot be confirmed. Core tracks generic job execution separately from plugin business state.
+Recheck visibility, authorization and revision before external effects. Cancel pending work when access is revoked. On private/delete, invoke remote withdrawal when supported and warn when removal cannot be confirmed. Core tracks generic job execution separately from connector business state.
 
-Pin content, assets, template, theme and plugin versions. Use idempotency keys/remote IDs; reconcile ambiguous timeouts before retry. Preview uses the actual render artifact; disclose platform transformations that cannot be reproduced locally.
+Pin content, assets, template, theme and connector versions. Use idempotency keys/remote IDs; reconcile ambiguous timeouts before retry. Preview uses the actual render artifact; disclose platform transformations that cannot be reproduced locally.
 
 ## Initial candidates
 

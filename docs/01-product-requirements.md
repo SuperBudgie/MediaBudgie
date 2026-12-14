@@ -10,6 +10,7 @@ Create once means reuse a source and its assets, not force identical prose or me
 
 | Area | Requirement |
 |---|---|
+| Agents | Optional installation unit for chat, connectors and custom UI. Manual features remain usable with AI off. |
 | Content | Markdown documents for articles, visual notes, short posts, videos and pages |
 | Organization | Real files and folders; mixed document types; folders replace categories |
 | Identity | Filename is title; reversible selective encoding supports multilingual titles |
@@ -17,9 +18,9 @@ Create once means reuse a source and its assets, not force identical prose or me
 | Preview | One dropdown, full website or channel, all read-only; editor excludes site chrome |
 | Design | Workspace default theme, header/footer/sidebar, content and collection templates; per-document/per-channel template selection |
 | Assets | Separate flat directories by media type; imported assets retain names and contents; author-managed references |
-| Storage | Local files always accessible; text and each media library independently select remote storage plugins |
+| Storage | Local files always accessible; text and each media library independently select remote storage connectors |
 | Publishing | Public documents sync to enabled compatible channels; pages only to website channels |
-| Status | Platform-native states maintained by channel plugins |
+| Status | Platform-native states maintained by channel connectors |
 | Permissions | Users and agents have per-document none/read/write access; publication and policy changes separately authorized |
 | Recent | Recent actual publications; website homepage defaults to publication-date descending |
 | Secrets | Local .env outside all resource libraries |
@@ -31,7 +32,7 @@ Create once means reuse a source and its assets, not force identical prose or me
 2. Create folders and documents; edit content and properties in place. Import or generate media into the appropriate library before referencing it.
 3. Ask an authorized agent to research, draft, revise, derive content, generate images, or design reusable templates.
 4. Edit using the site's content style. Select full-site or channel preview when needed.
-5. Mark the document Public with appropriate authorization; synchronize stable versions to compatible enabled plugins. Inspect their native statuses.
+5. Mark the document Public with appropriate authorization; synchronize stable versions to compatible enabled connectors. Inspect their native statuses.
 6. Continue editing offline; sync when possible. Remote failures must not destroy local edits.
 
 ## Non-goals for the initial release

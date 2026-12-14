@@ -2,7 +2,7 @@
 
 **Create once. Design with AI. Publish everywhere.**
 
-MediaBudgie is an AI-native, local-first, Git-native multimedia publishing workspace. Each workspace is both a content library and an independent website. Users and authorized AI agents collaborate on Markdown, media assets, reusable design templates, and channel plugins.
+MediaBudgie is an AI-native, local-first, Git-native multimedia publishing workspace. Each workspace is both a content library and an independent website. Users and authorized AI agents collaborate on Markdown, media assets, reusable design templates, and channel connectors.
 
 This repository contains the v0.1 design baseline and an evolving headless CLI, Core and Agent implementation; the full publishing product is not yet implemented.
 
@@ -17,8 +17,8 @@ This repository contains the v0.1 design baseline and an evolving headless CLI, 
 | [05 — Editor UX](docs/05-editor-ux.md) | File tree, editing, properties, previews and Recent |
 | [06 — Themes and templates](docs/06-theme-template.md) | CSS, slots, Markdown mapping and inheritance |
 | [07 — Website](docs/07-website.md) | Layout, collections, routes and public builds |
-| [08 — Storage](docs/08-storage.md) | Resource libraries, references and storage plugin SDK |
-| [09 — Channel plugins](docs/09-channel-plugin.md) | Rendering, publishing, native status and lifecycle |
+| [08 — Storage](docs/08-storage.md) | Resource libraries, references and storage connector SDK |
+| [09 — Channel connectors](docs/09-channel-plugin.md) | Rendering, publishing, native status and lifecycle |
 | [10 — Agent security](docs/10-agent-security.md) | Authorization, sandboxing, MCP and secrets |
 | [11 — Roadmap and testing](docs/11-roadmap-testing.md) | Development sequence and acceptance criteria |
 | [12 — Design decisions](docs/12-decisions.md) | Confirmed requirements, proposals and open questions |
@@ -40,6 +40,10 @@ See [CLI and MCP implementation](docs/13-cli-mcp-implementation.md) for commands
 
 See [coding standards](docs/14-coding-standards.md) for formatting, linting and TSDoc requirements.
 
+## Agent packages
+
+[Agent packages and contributions](docs/23-agent-packages.md) covers installation, manual actions and reviewed chat. Try the Writer, WeChat and S3 examples in [agents](agents/). The CLI works with an empty Agent list.
+
 ## Embedded Agent
 
 See [Mastra Agent integration](docs/15-mastra-agent.md) for the scoped CLI agent, native workspace tools and model setup. [Framework-first filesystem design](docs/20-framework-first-filesystem.md) is the authoritative implementation boundary and capability review. Reuse framework tools; implement only necessary domain rules and authorized provider behavior. The headless CLI is a development/operator interface, not a second general-purpose file manager. See [Persistent Agent definitions](docs/21-agent-definitions.md) for reusable local YAML configuration and explicit session approvals.
@@ -53,3 +57,5 @@ MediaBudgie uses standard relative Markdown links, immutable imported media, ato
 English is the official project language, including design documents, source identifiers, comments, commit messages, issues, pull requests, SDK documentation and default interface strings. This does not restrict user content: Unicode, internationalization and localized interfaces are core requirements.
 
 See [AGENTS.md](AGENTS.md) for repository-wide development guidance. Confirmed requirements take precedence over earlier proposals. All interfaces in the design documents are illustrative until implemented and validated.
+
+The pinned Mastra version and proposed native session integration are reviewed in [22 — AgentController integration design](docs/22-agent-controller-design.md).
