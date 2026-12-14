@@ -313,3 +313,53 @@ await test("replacing an installed package invalidates an open conversation befo
   await assert.rejects(session.send("private prompt"), /package changed/);
   assert.deepEqual(events, ["sent", "closed"]);
 });
+
+await test("Agent help describes all lifecycle commands", () => {
+  const agent = createProgram().commands.find((command) => command.name() === "agent");
+  assert.ok(agent);
+  const lines = agent.helpInformation().split("\n");
+  for (const name of ["install", "enable", "disable", "uninstall", "ai-on", "ai-off"]) {
+    const line = lines.find((value) => value.trimStart().startsWith(name + " "));
+    assert.match(line ?? "", /<(?:id|directory)>\s+\S/, name);
+  }
+});
+
+await test("approval rejection survives failed cleanup and close still reports the cleanup error", async (t) => {
+  const w = await fixture(t);
+  const { openChatSession } = await import("../packages/agent/src/contributions.js");
+  const id = "superbudgie.writer";
+  await manageAgent(w, "install", "agents/writer");
+  const { revision } = await loadAgentDefinition(w, id);
+  let closes = 0;
+  const factories: AgentFactories = new Map([
+    [
+      id,
+      async () => ({
+        async createSession() {
+          return {
+            async send() {
+              assert.fail("disabled Agent received a prompt");
+            },
+            async close() {
+              closes++;
+              throw new Error("cleanup failed");
+            },
+          };
+        },
+      }),
+    ],
+  ]);
+  const session = await openChatSession(
+    id,
+    [
+      w,
+      { model: "test/model", packageRevision: revision, grants: { read: [], write: [] } },
+      () => {},
+    ],
+    factories,
+  );
+  await manageAgent(w, "disable", id);
+  await assert.rejects(session.send("blocked"), /Agent chat unavailable/);
+  await assert.rejects(session.close(), /cleanup failed/);
+  assert.equal(closes, 1);
+});

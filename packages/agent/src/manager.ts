@@ -48,6 +48,8 @@ export type AgentAction = "install" | "enable" | "disable" | "uninstall" | "ai-o
  * @param workspace - Workspace owning the package snapshot.
  * @param action - Lifecycle change.
  * @param target - Source directory for installation, otherwise a qualified Agent ID.
+ * @returns The completed operation and qualified Agent ID.
+ * @throws If validation, dependency checks, locking or persistence fails.
  */
 export async function manageAgent(workspace: Workspace, action: AgentAction, target: string) {
   const data = action === "install" ? await readPackage(target) : undefined;
@@ -90,7 +92,12 @@ export async function manageAgent(workspace: Workspace, action: AgentAction, tar
   return { action, id };
 }
 
-/** Lists identities and enabled contribution descriptors without loading Mastra. */
+/**
+ * Lists identities and enabled contribution descriptors without loading Mastra.
+ * @param workspace - Workspace whose catalog to inspect.
+ * @returns Installed identities, chat availability and enabled contributions.
+ * @throws If the catalog cannot be read or validated.
+ */
 export async function listAgents(workspace: Workspace) {
   const { catalog } = await load(workspace);
   return catalog.agents.map(({ enabled, ai, data: { manifest } }) => {
@@ -104,7 +111,13 @@ export async function listAgents(workspace: Workspace) {
   });
 }
 
-/** Resolves an enabled package from the current snapshot on each operation. */
+/**
+ * Resolves an enabled package from the current snapshot on each operation.
+ * @param workspace - Workspace owning the installation.
+ * @param id - Qualified Agent ID.
+ * @returns Validated manifest and private skill texts.
+ * @throws If the catalog is invalid or the Agent is absent or disabled.
+ */
 export async function enabledPackage(workspace: Workspace, id: string): Promise<AgentPackage> {
   const entry = find((await load(workspace)).catalog, id);
   if (!entry.enabled) {
@@ -113,7 +126,13 @@ export async function enabledPackage(workspace: Workspace, id: string): Promise<
   return entry.data;
 }
 
-/** Binds approval to all installed data, including private skill contents. */
+/**
+ * Binds approval to all installed data, including private skill contents.
+ * @param workspace - Workspace owning the installation.
+ * @param id - Qualified Agent ID.
+ * @returns The resolved chat definition and the revision of the installed package.
+ * @throws If the package is unavailable, chat is disabled or validation fails.
+ */
 export async function packageDefinition(
   workspace: Workspace,
   id: string,

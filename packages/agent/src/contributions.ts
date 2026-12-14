@@ -15,7 +15,12 @@ export interface Agent {
 
 /** Runs the reviewed private instructions through the existing scoped Mastra session. */
 export class SkillsAgent implements Agent {
-  /** Starts a conversation only when the host explicitly requests chat. */
+  /**
+   * Starts a conversation only when the host explicitly requests chat.
+   * @param args - Workspace, approved launch settings and event listener.
+   * @returns A scoped Mastra session owned by the caller.
+   * @throws If launch settings are invalid or session startup fails.
+   */
   async createSession(...args: Parameters<typeof createAgentSession>) {
     const runtime = await import("./session.js");
     return runtime.createAgentSession(...args);
@@ -41,6 +46,7 @@ const examples: AgentFactories = new Map([
  * @param input - Explicit user input only.
  * @param factories - Trusted host bindings, independent of package data.
  * @returns Serializable output of the selected handler.
+ * @throws If the contribution is unavailable or its implementation fails.
  */
 export async function invokeContribution(
   workspace: Workspace,
@@ -82,6 +88,11 @@ export async function invokeContribution(
 /**
  * Starts a trusted chat implementation with already reviewed options.
  * The caller owns session closure. Activation cleanup runs once even if startup fails.
+ * @param id - Local definition name or qualified installed Agent ID.
+ * @param args - Workspace, reviewed launch settings and trusted event listener.
+ * @param factories - Host-supplied implementations keyed by Agent ID.
+ * @returns A session that rechecks installed package approval before each turn.
+ * @throws If approval, activation or session creation fails.
  */
 export async function openChatSession(
   id: string,
@@ -121,7 +132,8 @@ export async function openChatSession(
         try {
           await checkApproval();
         } catch (error) {
-          await close();
+          // Keep the approval failure primary. Explicit close still reports cleanup errors.
+          await close().catch(() => {});
           throw error;
         }
         if (closing) {

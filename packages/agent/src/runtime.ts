@@ -29,7 +29,11 @@ export interface AgentRunResult {
   text: string;
 }
 
-/** Builds shared content-assistant instructions for one-shot and interactive runs. */
+/**
+ * Builds shared content-assistant instructions for one-shot and interactive runs.
+ * @param options - Native editing mode and optional authoring instructions.
+ * @returns Workspace guidance followed by the selected Agent instructions.
+ */
 export function agentInstructions(
   options: Pick<AgentRunOptions, "instructions" | "nativeEdit">,
 ): string {

@@ -238,9 +238,17 @@ function registerAgentCommand(program: Command): void {
       const { listAgents } = await import("../../agent/src/manager.js");
       printJson(await listAgents(await openWorkspace(program)));
     });
-  for (const action of ["install", "enable", "disable", "uninstall", "ai-on", "ai-off"] as const) {
+  for (const [action, description] of [
+    ["install", "Install an Agent from a local directory"],
+    ["enable", "Enable an installed Agent and its contributions"],
+    ["disable", "Disable an Agent and its contributions"],
+    ["uninstall", "Remove an Agent from this workspace"],
+    ["ai-on", "Allow AI chat and runs for this Agent"],
+    ["ai-off", "Block AI chat and runs while keeping manual actions available"],
+  ] as const) {
     agent
       .command(action + (action === "install" ? " <directory>" : " <id>"))
+      .description(description)
       .action(async (target: string) => {
         const { manageAgent } = await import("../../agent/src/manager.js");
         printJson(await manageAgent(await openWorkspace(program), action, target));

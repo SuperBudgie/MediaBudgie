@@ -58,6 +58,7 @@ export async function chat(
   };
   process.on("SIGINT", interrupt);
   lines.on("SIGINT", interrupt);
+  let completed = false;
   try {
     if (terminal) {
       lines.setPrompt("You: ");
@@ -79,10 +80,16 @@ export async function chat(
         lines.prompt();
       }
     }
+    completed = true;
   } finally {
     process.off("SIGINT", interrupt);
     lines.close();
-    await session.close();
+    // A previously rejected close must not replace the original turn failure.
+    if (completed) {
+      await session.close();
+    } else {
+      await session.close().catch(() => {});
+    }
     if (interrupted) {
       process.exitCode = 130;
     }
