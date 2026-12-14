@@ -1,5 +1,7 @@
 # 05 — Content management and editor UX
 
+See [desktop authoring](24-desktop.md) for the implemented subset and preview limitations.
+
 ## Workspace layout
 
 ```text

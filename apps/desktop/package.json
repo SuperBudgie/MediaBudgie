@@ -1,0 +1,19 @@
+{
+  "name": "mediabudgie-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node smoke.mjs"
+  },
+  "dependencies": {
+    "dompurify": "3.5.1",
+    "electron": "45.7.0",
+    "lucide": "1.91.0",
+    "marked": "18.4.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

@@ -30,6 +30,10 @@ Latest explicit requirements take precedence over previous proposals.
 | D22 | Mastra runs default skills-based sessions. Trusted implementations can customize behavior. Skills, tools and conversations are private to each Agent. |
 | D23 | Discover metadata before activation. Treat chat contacts, scoped sessions and connector lifecycle separately. Protect active storage on removal. |
 
+## Desktop experiment
+
+[Desktop authoring](24-desktop.md) evaluates Electron against the existing Node services. The distribution format and production editor remain open.
+
 ## Recommended implementation (not yet validated)
 
 CSS + declarative slots; shared Markdown semantics via Milkdown/ProseMirror and Astro. Stable document UUID; assets identified by type directory and filename; standard relative links; no persistent global resource manifest. Library-level .storage.yaml and explicit sync scopes. Protected ACL and restricted API/MCP/sandbox. Actual publication events for Recent, logical published_at for homepage. Stable-version sync batching, atomic single-file writes, revision checks and safe cleanup of obsolete remote assets.

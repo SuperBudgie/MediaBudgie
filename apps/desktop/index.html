@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>MediaBudgie</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg width="35" height="31" viewBox="0 0 40 32" fill="currentColor">
+          <path d="M0 29 12 19C18 6 23 14 26 6Q31-3 37 7L40 9 35 10Q33 24 19 25L1 31Z" />
+          <circle cx="32" cy="6" r="1.3" fill="white" />
+          <path d="M9 24Q22 24 26 14" fill="none" stroke="white" />
+          <path d="M21 23l3 6m1-7 3 6" stroke="currentColor" stroke-width="1.6" /></svg
+        >MediaBudgie
+      </div>
+      <label for="workspace">Workspace</label
+      ><select id="workspace">
+        <option value="">Choose a folder</option>
+        <option value="open">Open workspace…</option>
+        <option value="new">Create workspace…</option>
+      </select>
+      <div class="search">
+        <i data-lucide="search"></i
+        ><input id="search" placeholder="Search…" aria-label="Search titles" /><kbd>⌘ K</kbd>
+      </div>
+      <button id="assets"><i data-lucide="image"></i>Assets</button>
+      <div class="row">
+        <i data-lucide="folder"></i>Content<button
+          id="add"
+          title="New document or folder"
+          aria-label="New document or folder"
+        >
+          <i data-lucide="plus"></i>
+        </button>
+      </div>
+      <nav id="tree"></nav>
+      <section id="contacts"></section>
+      <button id="manage" class="blue"><i data-lucide="settings"></i>Manage agents</button>
+    </aside>
+    <header>
+      <span id="crumb">Workspace</span><span id="state"></span
+      ><select id="mode" aria-label="Document mode"></select
+      ><button id="panel" class="blue" aria-label="Toggle properties">
+        <i data-lucide="panel-right"></i>
+      </button>
+    </header>
+    <main>
+      <section id="start">
+        <h1>MediaBudgie</h1>
+        <p>Open a workspace or choose an empty folder to start writing.</p>
+        <button id="open" class="primary">Open workspace</button
+        ><button id="new">Create workspace</button>
+      </section>
+      <section id="paper" hidden>
+        <div id="site" hidden></div>
+        <h1 id="title" dir="auto"></h1>
+        <textarea
+          id="body"
+          dir="auto"
+          placeholder="Start writing in Markdown…"
+          aria-label="Markdown body"
+        ></textarea>
+        <article hidden></article>
+        <div id="end" hidden></div>
+      </section>
+    </main>
+    <section id="inspector">
+      <div id="properties">
+        <h2>Properties</h2>
+        <div class="row">
+          <i data-lucide="file-text"></i> Type <span class="blue" id="type"></span>
+        </div>
+        <label class="row"
+          ><i data-lucide="lock"></i> Visibility
+          <select id="visibility">
+            <option value="private">Private</option>
+            <option value="public">Public</option>
+          </select></label
+        >
+        <label><i data-lucide="user"></i> Author <input id="author" /></label>
+        <label
+          ><i data-lucide="align-left"></i> Description
+          <textarea id="description" rows="5"></textarea>
+        </label>
+        <div class="row count"><i data-lucide="hash"></i>Word count<span id="words"></span></div>
+      </div>
+      <div id="chat" hidden>
+        <div class="row">
+          <b id="contact"></b><button id="leave" title="End chat">End chat</button>
+        </div>
+        <div id="history"></div>
+        <label><input type="checkbox" id="attach" /> Include current Markdown</label>
+        <textarea id="prompt" placeholder="Ask a question…" rows="3"></textarea
+        ><button id="send" class="primary">Send</button><button id="stop" hidden>Stop</button>
+      </div>
+    </section>
+    <footer><span id="stats"></span><span id="location"></span></footer>
+    <dialog>
+      <div class="row">
+        <h2 id="heading"></h2>
+        <button id="dismiss" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <section id="dialogBody"></section>
+    </dialog>
+    <div id="error" hidden role="alert">
+      <span></span><button id="reload">Reload from disk</button><button id="clear">Dismiss</button>
+    </div>
+    <script src="node_modules/lucide/dist/umd/lucide.min.js"></script>
+    <script src="node_modules/marked/lib/marked.umd.js"></script>
+    <script src="node_modules/dompurify/dist/purify.min.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>

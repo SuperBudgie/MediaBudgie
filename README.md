@@ -4,7 +4,11 @@
 
 MediaBudgie is an AI-native, local-first, Git-native multimedia publishing workspace. Each workspace is both a content library and an independent website. Users and authorized AI agents collaborate on Markdown, media assets, reusable design templates, and channel connectors.
 
-This repository contains the v0.1 design baseline and an evolving headless CLI, Core and Agent implementation; the full publishing product is not yet implemented.
+This repository contains the v0.1 design baseline and a desktop authoring preview, headless CLI, Core and Agent implementation; the full publishing product is not yet implemented.
+
+## Desktop preview
+
+After npm ci, run npm run desktop:install and npm run desktop from the repository root. [Desktop authoring](docs/24-desktop.md) covers workspace setup, Markdown autosave, previews, optional Agent chat and testing.
 
 ## Documentation
 
